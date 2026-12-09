@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Chat with Full TOPAS and inspect the policy decisions behind each reply.">
+  <title>TOPAS · Live Demo</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>TOPAS</span><span class="brand-label">Research demo</span></div>
+    <div class="top-tools">
+      <span id="connection-state" class="connection" role="status">Checking server</span>
+      <button type="button" class="quiet" id="connection-button">Connection</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Talk to TOPAS</h1>
+      <p>Role-play a fictional patient in a CBT session. Select a TOPAS reply to see the subgoal and primitive action behind it.</p>
+    </div>
+    <div class="workspace">
+      <section class="panel conversation" aria-labelledby="conversation-title">
+        <header class="panel-header"><h2 id="conversation-title">Conversation</h2><button class="quiet" type="button" id="new-chat">New chat</button></header>
+        <div id="transcript" class="transcript" tabindex="0" aria-label="Conversation transcript">
+          <div class="welcome" id="welcome">
+            <p class="welcome-title">Start with a fictional concern</p>
+            <div class="suggestions">
+              <button type="button" class="suggestion">I get nervous before presentations at work.</button>
+              <button type="button" class="suggestion">I overthink small mistakes for hours.</button>
+            </div>
+          </div>
+        </div>
+        <form id="composer" class="composer">
+          <p class="form-status" id="chat-status" role="status" aria-live="polite"></p>
+          <div class="compose-row"><label class="visually-hidden" for="message">Patient message</label><textarea id="message" rows="2" maxlength="1200" required placeholder="Write as the patient…"></textarea><button class="primary" id="send" type="submit">Send</button></div>
+          <p class="note">Research only. Use fictional details and keep personal information private.</p>
+        </form>
+      </section>
+      <aside class="panel inspector" aria-labelledby="inspector-title">
+        <header class="panel-header"><h2 id="inspector-title">Policy decisions</h2><span id="selected-turn" class="turn-label"></span></header>
+        <div class="decisions" aria-live="polite">
+          <article class="decision subgoal"><span class="decision-label">Subgoal</span><h3 id="subgoal">Waiting for a reply</h3><p id="subgoal-note">The broader objective TOPAS pursues across turns.</p></article>
+          <article class="decision action"><span class="decision-label">Primitive action</span><h3 id="action">Waiting for a reply</h3><p>The specific conversational move applied in this reply.</p></article>
+        </div>
+        <div class="inspector-footer" id="inspector-footer">Select any TOPAS reply to inspect its decisions.</div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="connection-dialog" aria-labelledby="connection-title">
+    <form id="connection-form">
+      <h2 id="connection-title">Connect to TOPAS</h2>
+      <p>Enter the demo access code to start chatting with TOPAS.</p>
+      <label for="server-url">Server address</label><input id="server-url" type="url" placeholder="https://demo-server.example" autocomplete="url">
+      <label for="access-code">Access code</label><input id="access-code" type="password" autocomplete="off">
+      <p class="form-status" id="connection-error" role="status"></p>
+      <div class="dialog-actions"><button type="button" class="quiet" id="connection-cancel">Cancel</button><button type="submit" class="primary">Connect</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
