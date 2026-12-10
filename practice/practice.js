@@ -1,14 +1,72 @@
 const $ = (id) => document.getElementById(id);
 const endpoint = location.hostname === "saif-daoud.github.io" ? "https://polka-evasive-pleat.ngrok-free.dev" : "";
-const state = { code: "", session: null, turns: [], selected: -1, example: false, busy: false, ended: false };
-const visible = new Set(["subgoal", "primitive"]);
 
-function element(tag, text, css) {
+// Option values are the backend's `mode` IDs.
+const OPTIONS = { gpt: "GPT-4.1", "topas-gpt": "GPT-4.1 + TOPAS", qwen: "Qwen", "topas-qwen": "Qwen + TOPAS", topas: "TOPAS" };
+const ORDER = ["gpt", "topas-gpt", "qwen", "topas-qwen"];
+const LIVE_CASE = { patient: "Jordan, 31", initial: "J", about: "Anxiety in work meetings · Simulated patient", therapist: "You", reply: "Jordan" };
+// The recorded example uses the same patient and shows the options it was recorded with.
+const EXAMPLE = { ...LIVE_CASE, file: "example-gpt41.json", therapist: "Therapist" };
+// Top actions: at most three, each valued at least 60% of the way from the lowest to the highest action at that point.
+const TOP = { max: 3, share: 0.6 };
+// How the therapist's own action compares with TOPAS (the server labels it with the TOPAS action space).
+const VERDICTS = {
+  best: { tag: "Best option", line: "What you did is the best option here." },
+  good: { tag: "Good option", line: "What you did is a good option." },
+  other: { tag: "Try another", line: "TOPAS suggests a different approach." },
+};
+// The server closes a session after this many idle seconds (it reports its own value) and unloads its models.
+const IDLE_DEFAULT = 180;
+const PING_EVERY = 30000;
+
+const state = {
+  code: "", session: null, sessionModes: [], turns: [], example: false, exampleModes: [], choice: [],
+  busy: false, ended: false, endedReason: "", pending: null, open: new Set(),
+  idle: IDLE_DEFAULT, lastSeen: 0, lastPing: 0, canPing: true,
+};
+let timer = null;
+
+/* ---------- Helpers ---------- */
+
+function h(tag, props, ...children) {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (css) node.className = css;
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat(Infinity)) if (child != null && child !== false) node.append(child);
   return node;
 }
+
+function chevron() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "chev");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M6 9l6 6 6-6");
+  svg.append(path);
+  return svg;
+}
+
+const asList = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
+const known = (value) => asList(value).filter((item) => item != null && item !== "" && String(item).toLowerCase() !== "unknown");
+const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
+const caseInfo = () => (state.example ? EXAMPLE : LIVE_CASE);
+const optionInputs = () => [...document.querySelectorAll('input[name="option"]')];
+const byOrder = (modes) => [...modes].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+const selectedModes = () => byOrder(optionInputs().filter((input) => input.checked).map((input) => input.value));
+const setSelected = (modes) => { for (const input of optionInputs()) input.checked = modes.includes(input.value); };
+
+// Older servers return one `feedback` and `decision`; newer ones return `reviews`, one per option.
+function reviewsOf(turn, mode) {
+  return Array.isArray(turn.reviews) ? turn.reviews : [{ mode, feedback: turn.feedback ?? null, decision: turn.decision ?? null }];
+}
+
+/* ---------- API ---------- */
 
 async function api(path, method = "GET", body, code = state.code) {
   const headers = { Accept: "application/json", Authorization: `Bearer ${code}` };
@@ -25,173 +83,375 @@ async function api(path, method = "GET", body, code = state.code) {
   }
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data;
-  const error = new Error(response.status === 401 ? "Check the demo access code." : response.status === 404 ?
-    "The practice backend is awaiting its server update." : typeof data?.detail === "string" ? data.detail : "Request failed. Try again.");
+  const busy = response.status === 503 && /busy|full|GPU/i.test(data?.detail || "");
+  const error = new Error(response.status === 401 ? "Check the access code." : response.status === 404 ?
+    "The practice backend is awaiting its server update." : busy ? "The practice server is full right now. Please try again in a few minutes." :
+    typeof data?.detail === "string" ? data.detail : "Request failed. Try again.");
   error.status = response.status;
   throw error;
 }
 
+/* ---------- Feedback content ---------- */
+
+function topActions(rows = []) {
+  const hasQ = rows.some((row) => Number.isFinite(row.q));
+  const score = (row) => (hasQ ? row.q : row.probability);
+  const scored = rows.filter((row) => Number.isFinite(score(row))).sort((a, b) => score(b) - score(a));
+  if (!scored.length) return { hasQ, items: [] };
+  const best = score(scored[0]);
+  const span = best - score(scored[scored.length - 1]);
+  const strength = (row) => (hasQ ? (span > 1e-9 ? 1 - (best - score(row)) / span : 1) : best > 0 ? score(row) / best : 0);
+  const items = scored.filter((row) => strength(row) >= TOP.share).slice(0, TOP.max);
+  return { hasQ, items: items.map((row) => ({ row, strength: strength(row), score: score(row) })) };
+}
+
+const formatValue = (value) => `${value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}`;
+
+function section(title, content, aside) {
+  return h("section", { class: "fb-section" }, h("h4", {}, h("span", { text: title }), aside ? h("span", { class: "aside", text: aside }) : null), content);
+}
+
+function limited(items, limit, render, css) {
+  const list = h("ul", { class: css }, items.map((item, i) => {
+    const row = render(item);
+    if (i >= limit) row.hidden = true;
+    return row;
+  }));
+  if (items.length <= limit) return list;
+  const more = h("button", { type: "button", class: "link small", text: `Show ${items.length - limit} more` });
+  more.addEventListener("click", () => {
+    for (const row of list.children) row.hidden = false;
+    more.remove();
+  });
+  return h("div", {}, list, more);
+}
+
+function stateRow(row) {
+  const name = h("span", { class: "state-name", text: row.name });
+  if (Array.isArray(row.value) && known(row.previous).length) {
+    // For multi-valued dimensions, show only what was added or removed.
+    const before = known(row.previous);
+    const after = known(row.value);
+    return h("li", {}, name, h("span", { class: "state-value" },
+      after.filter((item) => !before.includes(item)).map((item) => h("span", { class: "plus", text: `+ ${item}` })),
+      before.filter((item) => !after.includes(item)).map((item) => h("span", { class: "minus", text: `− ${item}` }))));
+  }
+  const now = known(row.value).join(", ") || "unknown";
+  const before = known(row.previous).join(", ");
+  return h("li", {}, name,
+    h("span", { class: "state-value" }, before ? [h("span", { class: "was", text: before }), h("span", { class: "arrow", text: " → " })] : null, h("strong", { text: now })));
+}
+
+function actionsSection(decision, yours) {
+  const ranking = topActions(decision.actions);
+  if (!ranking.items.length) return decision.action ? section("Suggested action", h("p", { class: "strong", text: decision.action })) : null;
+  // Only values are shown. Without them the list keeps its order and shows no numbers.
+  return section("Top actions", h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) => h("li", { class: row.selected ? "selected" : null },
+    h("div", { class: "action-line" },
+      h("span", { class: "action-name" }, row.name, row.selected ? h("span", { class: "tag", text: "suggested" }) : null,
+        row.name === yours ? h("span", { class: "tag yours", text: "yours" }) : null),
+      ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
+    ranking.hasQ ? h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(strength * 100)}%` })) : null))), ranking.hasQ ? "Value" : null);
+}
+
+function conversationState(states = []) {
+  const changed = states.filter((row) => row.changed);
+  if (!changed.length) return section("Conversation state", h("p", { class: "muted", text: "No changes" }));
+  if (changed.every((row) => row.previous == null)) {
+    return section("Conversation state", h("p", { class: "muted", text: `First reading of the conversation (${plural(changed.length, "dimension")})` }));
+  }
+  return section("Conversation state changes", limited(changed, 4, stateRow, "states"));
+}
+
+function memorySection(decision) {
+  if (!decision.memory_supported && !decision.memory?.length) return null;
+  return section("Memory retrieved", decision.memory?.length ? h("ul", { class: "memory" }, decision.memory.map((fact) => h("li", { text: fact }))) :
+    h("p", { class: "muted", text: "Nothing retrieved" }));
+}
+
+function verdictSection({ feedback, decision }) {
+  const verdict = VERDICTS[feedback?.verdict];
+  if (!verdict) return null;
+  const yours = feedback.your_action || feedback.your_option;
+  const others = topActions(decision?.actions).items.map(({ row }) => row.name).filter((name) => name !== feedback.your_action);
+  const best = decision?.action || feedback.action;
+  return h("section", { class: `verdict-box v-${feedback.verdict}` },
+    h("p", { class: "verdict-line", text: verdict.line }),
+    h("dl", {},
+      yours ? [h("dt", { text: "You" }), h("dd", { text: yours })] : null,
+      feedback.verdict === "best" ? (others.length ? [h("dt", { text: "Other good options" }), h("dd", { text: others.join(" · ") })] : null) :
+        best ? [h("dt", { text: "Best option" }), h("dd", { text: best })] : null));
+}
+
+function cardBody(review) {
+  const { feedback, decision } = review;
+  return [
+    verdictSection(review),
+    feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null,
+    feedback?.alternative ? section(feedback.verdict === "best" ? "Another way to say it" : "Try saying", h("blockquote", { text: feedback.alternative })) : null,
+    decision?.subgoal ? section("Focus", h("p", { class: "strong", text: decision.subgoal })) : null,
+    decision ? actionsSection(decision, feedback?.your_action) : null,
+    decision ? conversationState(decision.states) : null,
+    decision ? memorySection(decision) : null,
+  ];
+}
+
+function toggle(key, container) {
+  const open = !state.open.has(key);
+  if (open) state.open.add(key);
+  else state.open.delete(key);
+  container.classList.toggle("open", open);
+  container.querySelector(":scope > .toggle").setAttribute("aria-expanded", String(open));
+  container.querySelector(":scope > .panel").hidden = !open;
+}
+
+function feedbackCard(index, mode, review) {
+  const key = `${index}:${mode}`;
+  const open = Boolean(review) && state.open.has(key);
+  const id = `fb-${index}-${mode}`;
+  const card = h("article", { class: `fb opt-${mode}${open ? " open" : ""}${review ? "" : " missing"}` });
+  const verdict = review?.feedback?.verdict;
+  const yours = verdict === "best" || verdict === "good" ? review.feedback.your_action : null;
+  const summary = review ? yours || review.decision?.action || review.feedback?.action || "Feedback" : "Not available for this turn";
+  card.append(
+    h("button", { type: "button", class: "toggle fb-head", "aria-expanded": String(open), "aria-controls": id, disabled: !review, onclick: () => toggle(key, card) },
+      h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
+      VERDICTS[verdict] ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict].tag }) : null,
+      h("span", { class: "fb-summary", text: summary }), chevron()),
+    h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review) : null));
+  return card;
+}
+
+/* ---------- Conversation ---------- */
+
+function patientChanges(turn, index) {
+  const rows = (turn.patient_states || []).filter((row) => row.changed && (known(row.value).join() !== known(row.previous).join()));
+  if (!rows.length) return null;
+  const key = `${index}:patient`;
+  const open = state.open.has(key);
+  const box = h("div", { class: `patient-state${open ? " open" : ""}` });
+  box.append(
+    h("button", { type: "button", class: "toggle state-toggle", "aria-expanded": String(open), onclick: () => toggle(key, box) }, `State changes (${rows.length})`, chevron()),
+    h("div", { class: "panel", hidden: !open }, h("ul", { class: "states" }, rows.map(stateRow))));
+  return box;
+}
+
+function therapistMessage(text, label) {
+  return h("div", { class: "msg therapist" }, h("span", { class: "who", text: label }), h("p", { class: "bubble", text }));
+}
+
+function patientMessage(body, extra) {
+  const info = caseInfo();
+  return h("div", { class: "msg patient" }, h("span", { class: "avatar sm", "aria-hidden": "true", text: info.initial }),
+    h("div", { class: "msg-body" }, h("span", { class: "who", text: info.reply }), body, extra));
+}
+
+function modesFor(turn) {
+  if (state.example) return state.exampleModes;
+  return state.sessionModes.length ? state.sessionModes : turn.reviews.map((review) => review.mode);
+}
+
+function turnRow(turn, index) {
+  const info = caseInfo();
+  return h("div", { class: "turn", id: `turn-${index}` },
+    h("div", { class: "convo" }, therapistMessage(turn.therapist, `${info.therapist} · Turn ${index + 1}`),
+      patientMessage(h("p", { class: "bubble", text: turn.utterance }), patientChanges(turn, index))),
+    h("div", { class: "feedback", role: "group", "aria-label": `Feedback on turn ${index + 1}` },
+      modesFor(turn).map((mode) => feedbackCard(index, mode, turn.reviews.find((review) => review.mode === mode)))));
+}
+
+function pendingRow() {
+  const modes = state.sessionModes.length ? state.sessionModes : selectedModes();
+  return h("div", { class: "turn pending" },
+    h("div", { class: "convo" }, therapistMessage(state.pending.therapist, "You · Sending…"),
+      patientMessage(h("div", { class: "bubble dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
+        h("span", { class: "wait" }, "Replying · ", h("span", { id: "wait-timer", text: "0:00" })))),
+    h("div", { class: "feedback" }, modes.map((mode) => h("article", { class: `fb opt-${mode} loading` },
+      h("div", { class: "fb-head" }, h("span", { class: "fb-option", text: OPTIONS[mode] }), h("span", { class: "fb-summary", text: "Generating feedback…" }))))));
+}
+
+function renderTranscript() {
+  const rows = state.turns.map(turnRow);
+  if (state.pending) rows.push(pendingRow());
+  if (!rows.length && !state.example) rows.push(h("div", { class: "empty" }, h("p", { text: "Select one or more options, then send your first message to Jordan." })));
+  $("transcript").replaceChildren(...rows);
+}
+
+/* ---------- Screens and controls ---------- */
+
+function render() {
+  const info = caseInfo();
+  $("patient-avatar").textContent = info.initial;
+  $("patient-name").textContent = info.patient;
+  $("patient-about").textContent = info.about;
+  $("message").placeholder = `Message ${info.reply}…`;
+  renderTranscript();
+  const banner = state.example ? { text: "This is a recorded example.", action: state.code ? "Back to practice" : "Sign in to practice" } :
+    state.ended ? { text: state.endedReason || `${info.reply} ended the session.`, action: "New session" } : null;
+  $("banner").hidden = !banner;
+  if (banner) {
+    $("banner-text").textContent = banner.text;
+    $("banner-action").textContent = banner.action;
+  }
+  $("composer").hidden = Boolean(banner);
+  $("options-note").textContent = state.example ? "Options used in this example." :
+    state.session ? "Locked for this session. Start a new session to change." : "Choose one or more to compare.";
+  controls();
+  autoGrow();
+}
+
 function screens() {
   const inSession = Boolean(state.code || state.example);
+  if (inSession === $("workspace").hidden) window.scrollTo(0, 0);
   $("login").hidden = inSession;
-  $("practice").hidden = !inSession;
-  $("composer").hidden = state.example;
-  $("session-controls").hidden = state.example;
-  $("example-controls").hidden = !state.example;
-  $("session-title").textContent = state.example ? "Recorded session · 10 turns" : "Practice session";
-  $("case-summary").textContent = state.example && $("recording").value === "policy" ? "Archived TOPAS simulation · Anxiety at work" : "Jordan, 31 · Anxiety in work meetings";
-  $("review-title").textContent = state.example && $("recording").value === "policy" ? "Recorded policy trace" : "Intervention feedback";
-  $("example").textContent = state.example ? "Back to practice" : "10-turn example";
+  $("workspace").hidden = !inSession;
+  $("nav").hidden = !inSession;
+  $("example").textContent = state.example ? "Exit example" : "Example";
+  $("new-session").hidden = state.example || !state.code;
   $("access").textContent = state.code ? "Sign out" : "Sign in";
-  controls();
+  render();
 }
 
 function controls() {
-  for (const id of ["example", "access", "new-session", "recording"]) $(id).disabled = state.busy;
-  $("model").disabled = state.busy || Boolean(state.session);
+  for (const id of ["example", "example-cta", "access", "new-session", "banner-action"]) $(id).disabled = state.busy;
+  for (const input of optionInputs()) input.disabled = state.busy || state.example || Boolean(state.session);
   $("message").readOnly = state.busy || state.ended;
   $("send").disabled = state.busy || state.ended;
 }
 
-function section(id, name) {
-  if (!visible.has(id)) return null;
-  const container = element("section", undefined, "trace-section");
-  container.append(element("h3", name));
-  $("trace").append(container);
-  return container;
+function autoGrow() {
+  const box = $("message");
+  box.style.height = "auto";
+  box.style.height = box.scrollHeight ? `${Math.min(box.scrollHeight, 176)}px` : "";
 }
 
-function showStates(container, label, rows) {
-  container.append(element("h3", label));
-  const changed = rows.filter((row) => row.changed);
-  function list(items) {
-    const dl = element("dl");
-    for (const row of items) {
-      const value = Array.isArray(row.value) ? row.value.join(", ") : row.value ?? "Unknown";
-      const previous = Array.isArray(row.previous) ? row.previous.join(", ") : row.previous;
-      dl.append(element("dt", row.name), element("dd", row.changed && previous ? `${previous} → ${value}` : value));
-    }
-    return dl;
-  }
-  container.append(changed.length ? list(changed) : element("p", "No changes recorded on this turn.", "muted"));
-  if (rows.length) {
-    const all = element("details");
-    all.append(element("summary", `All ${rows.length} dimensions`), list(rows));
-    container.append(all);
-  }
+function setStatus(message, retry = false) {
+  $("chat-status").textContent = message;
+  $("retry").hidden = !retry;
 }
 
-function bars(title, rows) {
-  const container = element("div", undefined, "bars");
-  const hasQ = rows.some((row) => Number.isFinite(row.q));
-  container.append(element("h4", `${title} · ${hasQ ? "Critic Q-values" : "Policy probability"}`));
-  if (!hasQ) container.append(element("p", "Critic Q-values unavailable for this turn.", "muted"));
-  const value = (row) => hasQ ? row.q : row.probability;
-  const values = rows.map(value).filter(Number.isFinite);
-  const min = hasQ ? Math.min(0, ...values) : 0;
-  const max = hasQ ? Math.max(0, ...values) : 1;
-  const position = (n) => 100 * (n - min) / (max - min || 1);
-  for (const row of rows) {
-    const amount = value(row);
-    const item = element("div", undefined, `bar-row${row.selected ? " selected" : ""}`);
-    const label = element("div", undefined, "bar-label");
-    label.append(element("span", row.selected ? `${row.name} (selected)` : row.name),
-      element("span", Number.isFinite(amount) ? (hasQ ? amount.toFixed(3) : `${(amount * 100).toFixed(1)}%`) : "Unavailable", "bar-value"));
-    const track = element("div", undefined, "track");
-    track.setAttribute("aria-hidden", "true");
-    const zero = element("span", undefined, "zero");
-    zero.style.left = `${position(0)}%`;
-    track.append(zero);
-    if (Number.isFinite(amount)) {
-      const fill = element("span", undefined, "fill");
-      fill.style.left = `${Math.min(position(0), position(amount))}%`;
-      fill.style.width = `${Math.abs(position(amount) - position(0))}%`;
-      track.append(fill);
-    }
-    item.append(label, track);
-    container.append(item);
-  }
-  return container;
+function announce(message) {
+  $("announce").textContent = "";
+  requestAnimationFrame(() => { $("announce").textContent = message; });
 }
 
-function showReview(index) {
-  state.selected = index;
-  for (const button of $("transcript").querySelectorAll("button")) button.setAttribute("aria-pressed", String(Number(button.dataset.turn) === index));
-  const turn = state.turns[index];
-  $("review-turn").textContent = turn ? `Turn ${index + 1}` : "";
-  $("review-content").replaceChildren();
-  $("trace").replaceChildren();
-  const decision = turn?.decision;
-  $("toggles").hidden = !turn;
-  for (const button of $("toggles").querySelectorAll("button")) {
-    button.hidden = button.dataset.section !== "states" && !decision;
-    button.setAttribute("aria-pressed", String(visible.has(button.dataset.section)));
-  }
-  if (!turn) return;
-  if (turn.feedback) {
-    if (turn.feedback.action && !decision) $("review-content").append(element("h3", turn.feedback.action));
-    $("review-content").append(element("p", turn.feedback.feedback, "review-copy"), element("h3", "Try saying"),
-      element("p", turn.feedback.alternative, "alternative"));
-  } else if (state.example) {
-    $("review-content").append(element("p", "This recording contains policy decisions and patient states.", "muted"));
-  }
-  if (decision) {
-    const subgoal = section("subgoal", state.example ? "Subgoal" : "Suggested subgoal");
-    subgoal?.append(element("p", decision.subgoal || "No active subgoal"));
-    if (subgoal && Number.isFinite(decision.termination_probability)) subgoal.append(element("p",
-      `${decision.ended_option ? "Previous option ended" : "Previous option continued"} · ${(100 * decision.termination_probability).toFixed(1)}% termination probability`, "muted"));
-    section("primitive", state.example ? "Primitive action" : "Suggested primitive action")?.append(element("p", decision.action || "No action selected"));
-    const memory = section("memory", "Retrieved memory");
-    if (memory) {
-      if (decision.memory_types?.length) memory.append(element("p", decision.memory_types.join(" · "), "muted"));
-      if (decision.memory?.length) {
-        const list = element("ul");
-        for (const fact of decision.memory) list.append(element("li", fact));
-        memory.append(list);
-      } else memory.append(element("p", decision.memory_supported ? "No facts were retrieved on this turn." : "Memory is unavailable for this recording.", "muted"));
-    }
-    const scores = section("scores", "Candidate scores");
-    if (scores && decision.options?.length) scores.append(bars("Options", decision.options));
-    if (scores && decision.actions?.length) scores.append(bars("Actions within the selected option", decision.actions));
-    if (scores && !decision.options?.length && !decision.actions?.length) scores.append(element("p", "No candidate scores recorded.", "muted"));
-  }
-  const states = section("states", "Conversation states");
-  if (states) {
-    if (decision?.states?.length) showStates(states, "TOPAS conversation probe", decision.states);
-    showStates(states, "Simulated patient dimensions", turn.patient_states || []);
-    if (turn.state_retained) states.append(element("p", "The simulator retained the previous valid state.", "muted"));
+function scrollToTurn(index) {
+  const transcript = $("transcript");
+  const row = $(`turn-${index}`);
+  if (row) transcript.scrollTop += row.getBoundingClientRect().top - transcript.getBoundingClientRect().top - 8;
+}
+
+function confirmLeave() {
+  return !state.turns.length || state.example || state.ended || confirm("Leave this session? The conversation and its feedback will be cleared.");
+}
+
+async function clearSession(keepDraft = false) {
+  if (state.session) await api(`sessions/${state.session}`, "DELETE").catch(() => {});
+  Object.assign(state, { session: null, sessionModes: [], turns: [], ended: false, endedReason: "", pending: null, open: new Set(), lastPing: 0 });
+  if (!keepDraft) $("message").value = "";
+  setStatus("");
+  render();
+}
+
+/* ---------- Inactivity ---------- */
+
+const minutes = (seconds) => (seconds % 60 ? `${seconds} seconds` : plural(seconds / 60, "minute"));
+const clock = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const touch = () => { state.lastSeen = Date.now(); };
+
+// Reading or typing counts as activity: tell the server at most every 30 seconds so the session stays loaded.
+async function stillHere() {
+  if (!state.session || state.ended || state.busy || state.example || !state.canPing || Date.now() - state.lastPing < PING_EVERY) return;
+  state.lastPing = Date.now();
+  try {
+    const result = await api(`sessions/${state.session}/active`, "POST");
+    state.idle = result.idle_seconds || state.idle;
+    touch();
+  } catch (error) {
+    if (error.status === 410) closeIdle();
+    else if (error.status === 404 || error.status === 405) state.canPing = false; // older server: only messages count
   }
 }
 
-function appendTurn(turn, index) {
-  const previousTurn = element("div", undefined, "message therapist");
-  const button = element("button", turn.therapist, "bubble");
-  button.dataset.turn = index;
-  button.addEventListener("click", () => showReview(index));
-  previousTurn.append(element("span", state.example ? "Therapist" : "You · Therapist"), button);
-  const reply = element("div", undefined, "message patient");
-  reply.append(element("span", "Patient"), element("p", turn.utterance, "bubble"));
-  $("transcript").append(previousTurn, reply);
+function closeIdle() {
+  if (!state.session || state.ended) return;
+  api(`sessions/${state.session}`, "DELETE").catch(() => {});
+  if (!state.turns.length) Object.assign(state, { session: null, sessionModes: [] });
+  else Object.assign(state, { ended: true, endedReason: `This session closed after ${minutes(state.idle)} without activity, so others can use the server.` });
+  render();
 }
 
-function drawConversation() {
-  $("transcript").replaceChildren();
-  state.turns.forEach(appendTurn);
-  $("turn-count").textContent = state.turns.length ? `${state.turns.length} turns` : "";
-  const target = state.example ? 0 : state.turns.length - 1;
-  showReview(target);
-  $("transcript").scrollTop = state.example ? 0 : $("transcript").scrollHeight;
-}
-
-async function clearSession() {
-  if (state.session) {
-    await api(`sessions/${state.session}`, "DELETE").catch(() => {});
+function watchIdle() {
+  const note = $("idle-note");
+  if (!state.session || state.ended || state.busy || state.example) {
+    note.textContent = "";
+    return;
   }
-  Object.assign(state, { session: null, turns: [], selected: -1, ended: false });
-  $("message").value = "";
-  $("chat-status").textContent = "";
-  drawConversation();
+  const left = state.idle * 1000 - (Date.now() - state.lastSeen);
+  if (left <= 0) {
+    note.textContent = "";
+    closeIdle();
+    return;
+  }
+  const warning = left <= 30000 ? `No activity: this session closes in ${clock(left)}.` : "";
+  if (warning && !note.textContent) announce("This session closes in 30 seconds without activity.");
+  note.textContent = warning;
 }
+
+async function loadExample() {
+  state.busy = true;
+  controls();
+  try {
+    const result = await fetch(EXAMPLE.file);
+    if (!result.ok) throw new Error("Example unavailable.");
+    const example = await result.json();
+    const modes = byOrder(example.modes || [example.mode || "gpt"]);
+    await clearSession();
+    state.choice = selectedModes();
+    state.example = true;
+    state.exampleModes = modes;
+    state.turns = example.turns.map((turn) => ({ ...turn, reviews: reviewsOf(turn, modes[0]) }));
+    setSelected(modes);
+    screens();
+    $("transcript").scrollTop = 0;
+  } catch (error) {
+    if (state.code || state.example) setStatus(error.message);
+    else $("login-status").textContent = error.message;
+  } finally {
+    state.busy = false;
+    controls();
+  }
+}
+
+// Leaving the example brings back the options the visitor had selected.
+async function leaveExample() {
+  await clearSession();
+  if (state.example) setSelected(state.choice);
+  state.example = false;
+}
+
+async function toggleExample() {
+  if (state.busy) return;
+  if (state.example) {
+    await leaveExample();
+    screens();
+    return;
+  }
+  if (!confirmLeave()) return;
+  await loadExample();
+}
+
+async function newSession() {
+  if (state.busy || !confirmLeave()) return;
+  state.busy = true;
+  controls();
+  await clearSession(true);
+  state.busy = false;
+  controls();
+  $("message").focus();
+}
+
+/* ---------- Events ---------- */
 
 $("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -220,65 +480,46 @@ $("login-form").addEventListener("submit", async (event) => {
 });
 
 $("access").addEventListener("click", async () => {
+  if (state.busy || !confirmLeave()) return;
   state.busy = true;
   controls();
-  await clearSession();
+  await leaveExample();
   state.code = "";
-  state.example = false;
   state.busy = false;
   screens();
   $("access-code").focus();
 });
 
-$("example").addEventListener("click", async () => {
-  if (state.example) {
-    await clearSession();
-    state.example = false;
-    screens();
-    return;
-  }
-  await loadRecording("gpt");
+$("example").addEventListener("click", toggleExample);
+$("example-cta").addEventListener("click", toggleExample);
+$("new-session").addEventListener("click", newSession);
+
+$("banner-action").addEventListener("click", async () => {
+  if (!state.example) return newSession();
+  await leaveExample();
+  screens();
+  (state.code ? $("message") : $("access-code")).focus();
 });
 
-$("recording").addEventListener("change", (event) => loadRecording(event.target.value));
-
-async function loadRecording(name) {
-  state.busy = true;
-  controls();
-  try {
-    const result = await fetch(name === "policy" ? "example.json" : "example-gpt41.json");
-    if (!result.ok) throw new Error("Example unavailable.");
-    const example = await result.json();
-    await clearSession();
-    $("recording").value = name;
-    state.example = true;
-    state.turns = example.turns;
-    screens();
-    drawConversation();
-  } catch (error) {
-    $(state.code ? "chat-status" : "login-status").textContent = error.message;
-  } finally {
-    state.busy = false;
-    controls();
-  }
+for (const input of optionInputs()) {
+  input.addEventListener("change", () => {
+    if (!selectedModes().length) {
+      input.checked = true;
+      $("options-note").textContent = "Keep at least one option selected.";
+      return;
+    }
+    render();
+  });
 }
 
-$("new-session").addEventListener("click", async () => {
-  state.busy = true;
-  controls();
-  await clearSession();
-  state.busy = false;
-  controls();
-  $("message").focus();
+$("message").addEventListener("input", autoGrow);
+$("message").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
 });
-
-$("toggles").addEventListener("click", (event) => {
-  const key = event.target.dataset.section;
-  if (!key) return;
-  if (visible.has(key)) visible.delete(key);
-  else visible.add(key);
-  showReview(state.selected);
-});
+$("retry").addEventListener("click", () => $("composer").requestSubmit());
 
 $("composer").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -286,26 +527,61 @@ $("composer").addEventListener("submit", async (event) => {
   const message = $("message").value.trim();
   if (!message) return;
   state.busy = true;
-  controls();
-  $("chat-status").textContent = "Generating the patient reply and feedback…";
+  state.pending = { therapist: message };
+  setStatus("");
+  $("message").value = "";
+  render();
+  $("transcript").scrollTop = $("transcript").scrollHeight;
+  const started = Date.now();
+  timer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    const clock = $("wait-timer");
+    if (clock) clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }, 1000);
+  let added = -1;
+  const post = async () => {
+    if (!state.session) {
+      const modes = selectedModes();
+      // `mode` keeps older servers working; they return feedback for the first option only.
+      const created = await api("sessions", "POST", { mode: modes[0], modes });
+      Object.assign(state, { session: created.session_id, sessionModes: modes, idle: created.idle_seconds || IDLE_DEFAULT });
+    }
+    return api(`sessions/${state.session}/turns`, "POST", { message, turn: state.turns.length + 1 });
+  };
   try {
-    if (!state.session) state.session = (await api("sessions", "POST", { mode: $("model").value })).session_id;
-    const turn = await api(`sessions/${state.session}/turns`, "POST", { message, turn: state.turns.length + 1 });
-    state.turns.push({ ...turn, therapist: message });
+    let turn;
+    try {
+      turn = await post();
+    } catch (error) {
+      // A session that closed before its first reply has nothing to keep: start a new one.
+      if (error.status !== 410 || state.turns.length) throw error;
+      Object.assign(state, { session: null, sessionModes: [] });
+      turn = await post();
+    }
+    state.turns.push({ ...turn, therapist: message, reviews: reviewsOf(turn, state.sessionModes[0]) });
     state.ended = turn.ended;
-    $("message").value = "";
-    $("chat-status").textContent = turn.ended ? "Session complete." : "";
-    drawConversation();
+    added = state.turns.length - 1;
+    announce(`${caseInfo().reply} replied. Feedback is ready.`);
   } catch (error) {
     if (error.status === 410) {
-      if (state.turns.length) state.ended = true;
-      else state.session = null;
+      if (state.turns.length) Object.assign(state, { ended: true, endedReason: error.message });
+      else Object.assign(state, { session: null, sessionModes: [] });
     }
-    $("chat-status").textContent = error.message;
+    if (!state.ended) $("message").value = message;
+    setStatus(error.message, !state.ended && error.status !== 401);
   } finally {
+    clearInterval(timer);
+    touch();
+    state.pending = null;
     state.busy = false;
-    controls();
+    render();
+    if (added >= 0) scrollToTurn(added);
+    if (!state.ended) $("message").focus({ preventScroll: true });
   }
 });
+
+for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) $("workspace").addEventListener(type, stillHere, { passive: true });
+$("transcript").addEventListener("scroll", stillHere, { passive: true });
+setInterval(watchIdle, 1000);
 
 screens();

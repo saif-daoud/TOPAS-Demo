@@ -3,73 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Practice a CBT session with the TOPAS patient simulator and review intervention feedback.">
-  <title>TOPAS · CBT Practice</title>
+  <meta name="description" content="TOPAS: telemedicine practice for mental health providers.">
+  <meta name="theme-color" content="#f4f7f6">
+  <title>TOPAS · Telemedicine for mental health providers</title>
   <link rel="stylesheet" href="practice.css">
   <script type="module" src="practice.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./">TOPAS <span>CBT Practice</span></a>
-    <nav aria-label="Session access"><button id="example">10-turn example</button><button id="access">Sign in</button></nav>
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>TOPAS</a>
+    <nav id="nav" class="nav" aria-label="Session" hidden>
+      <button id="example" class="btn ghost" type="button">Example</button>
+      <button id="new-session" class="btn ghost" type="button">New session</button>
+      <button id="access" class="btn" type="button">Sign out</button>
+    </nav>
   </header>
+
   <main>
-    <section id="login" class="card login" aria-labelledby="login-title">
-      <h1 id="login-title">CBT practice</h1>
-      <p>You’re the therapist. Talk with a simulated patient and review feedback on each intervention.</p>
-      <form id="login-form">
-        <label for="access-code">Demo access code</label>
-        <div class="inline"><input id="access-code" type="password" autocomplete="current-password" required><button class="primary">Sign in</button></div>
-        <p class="status" id="login-status" role="status"></p>
-      </form>
+    <section id="login" class="login" aria-labelledby="login-title">
+      <div class="card login-card">
+        <img class="login-art" src="telemedicine.svg" alt="" width="320" height="200">
+        <h1 id="login-title">Telemedicine for mental health providers</h1>
+        <form id="login-form">
+          <label class="sr-only" for="access-code">Access code</label>
+          <input id="access-code" type="password" placeholder="Access code" autocomplete="current-password" required>
+          <button class="btn primary" type="submit">Sign in</button>
+          <p class="status" id="login-status" role="status"></p>
+        </form>
+        <button id="example-cta" class="link" type="button">View an example</button>
+      </div>
     </section>
-    <section id="practice" hidden>
-      <div class="session-heading">
-        <div><h1 id="session-title">Practice session</h1><p id="case-summary">Jordan, 31 · Anxiety in work meetings</p></div>
-        <div class="session-controls" id="session-controls">
+
+    <section id="workspace" class="workspace" hidden>
+      <div class="session-bar">
+        <div class="case">
+          <span id="patient-avatar" class="avatar" aria-hidden="true">J</span>
           <div>
-            <label for="model">Feedback model</label>
-            <select id="model">
-              <option value="gpt">GPT-4.1</option>
-              <option value="topas-gpt">GPT-4.1 + TOPAS</option>
-              <option value="qwen">Qwen</option>
-              <option value="topas-qwen" selected>Qwen + TOPAS</option>
-            </select>
+            <strong id="patient-name">Jordan, 31</strong>
+            <span id="patient-about">Anxiety in work meetings · Simulated patient</span>
           </div>
-          <button id="new-session">New session</button>
         </div>
-        <div id="example-controls" hidden>
-          <label for="recording">Recording</label>
-          <select id="recording">
-            <option value="gpt">Recorded practice session</option>
-            <option value="policy">Archived TOPAS policy trace</option>
-          </select>
-        </div>
+        <fieldset id="options" class="options">
+          <legend>Select an option for feedback</legend>
+          <div class="option-list">
+            <label class="option opt-gpt"><input type="checkbox" name="option" value="gpt"><span>GPT-4.1</span></label>
+            <label class="option opt-topas-gpt"><input type="checkbox" name="option" value="topas-gpt"><span>GPT-4.1 + TOPAS</span></label>
+            <label class="option opt-qwen"><input type="checkbox" name="option" value="qwen"><span>Qwen</span></label>
+            <label class="option opt-topas-qwen"><input type="checkbox" name="option" value="topas-qwen" checked><span>Qwen + TOPAS</span></label>
+          </div>
+          <p id="options-note" class="note"></p>
+        </fieldset>
       </div>
-      <div class="layout">
-        <section class="card chat" aria-labelledby="chat-title">
-          <header><h2 id="chat-title">Conversation</h2><span id="turn-count"></span></header>
-          <div id="transcript" tabindex="0" aria-label="Conversation transcript"></div>
-          <form id="composer">
-            <label for="message">Therapist message</label>
-            <div class="inline"><textarea id="message" rows="2" maxlength="1200" placeholder="Type your intervention" required></textarea><button id="send" class="primary">Send</button></div>
+
+      <section class="card board" aria-label="Session">
+        <div class="board-head" aria-hidden="true"><span>Conversation</span><span>Feedback</span></div>
+        <div id="transcript" role="log" aria-label="Conversation and feedback" tabindex="0"></div>
+        <div id="banner" class="banner" hidden>
+          <p id="banner-text"></p>
+          <button id="banner-action" class="btn primary small" type="button"></button>
+        </div>
+        <form id="composer">
+          <label class="sr-only" for="message">Message</label>
+          <div class="composer-box">
+            <textarea id="message" rows="1" maxlength="1200" placeholder="Message Jordan…" required></textarea>
+            <button id="send" class="btn primary send" type="submit" aria-label="Send">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+          <div class="status-row">
             <p id="chat-status" class="status" role="status"></p>
-          </form>
-        </section>
-        <aside class="card review" aria-labelledby="review-title">
-          <header><h2 id="review-title">Intervention feedback</h2><span id="review-turn"></span></header>
-          <div id="review-content" aria-live="polite"></div>
-          <div id="toggles" aria-label="Trace visibility" hidden>
-            <button data-section="subgoal" aria-pressed="true">Subgoal</button>
-            <button data-section="primitive" aria-pressed="true">Primitive action</button>
-            <button data-section="memory" aria-pressed="false">Memory</button>
-            <button data-section="states" aria-pressed="false">States</button>
-            <button data-section="scores" aria-pressed="false">Scores</button>
+            <button id="retry" class="btn small" type="button" hidden>Try again</button>
+            <p id="idle-note" class="idle-note"></p>
           </div>
-          <div id="trace"></div>
-        </aside>
-      </div>
+        </form>
+      </section>
     </section>
   </main>
+  <p id="announce" class="sr-only" aria-live="polite"></p>
 </body>
 </html>

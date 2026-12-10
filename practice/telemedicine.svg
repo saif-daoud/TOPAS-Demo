@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
+  <title id="title">A therapist and patient in a video session</title>
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dff1ec"/>
+      <stop offset="1" stop-color="#f3faf8"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde8b6"/>
+      <stop offset="1" stop-color="#f3c389"/>
+    </linearGradient>
+    <clipPath id="view"><rect x="70" y="36" width="180" height="112" rx="7"/></clipPath>
+  </defs>
+
+  <ellipse cx="160" cy="112" rx="150" ry="82" fill="#e6f3ef"/>
+
+  <!-- Laptop -->
+  <rect x="60" y="26" width="200" height="132" rx="12" fill="#13292d"/>
+  <rect x="70" y="36" width="180" height="112" rx="7" fill="url(#screen)"/>
+  <g clip-path="url(#view)">
+    <!-- Therapist on the call -->
+    <path d="M114 152c2-27 21-41 46-41s44 14 46 41z" fill="#0e6b5e"/>
+    <path d="M150 111l10 13 10-13z" fill="#fff" opacity=".9"/>
+    <rect x="153" y="96" width="14" height="16" rx="6" fill="#f3c389"/>
+    <circle cx="160" cy="80" r="19" fill="url(#skin)"/>
+    <path d="M141 80c-2-17 8-27 20-27 13 0 22 9 19 25-4-9-13-13-22-13-7 0-13 5-17 15z" fill="#5b3d0c"/>
+    <!-- Self view -->
+    <rect x="206" y="44" width="36" height="27" rx="5" fill="#13292d" opacity=".88"/>
+    <circle cx="224" cy="54" r="5" fill="#8fd0bf"/>
+    <path d="M214 71c1-7 5-10 10-10s9 3 10 10z" fill="#8fd0bf"/>
+  </g>
+  <!-- Call controls -->
+  <circle cx="144" cy="137" r="6.5" fill="#fff"/>
+  <rect x="142" y="133" width="4" height="6" rx="2" fill="#0e6b5e"/>
+  <circle cx="160" cy="137" r="6.5" fill="#d9534f"/>
+  <rect x="156" y="136" width="8" height="2.4" rx="1.2" fill="#fff"/>
+  <circle cx="176" cy="137" r="6.5" fill="#fff"/>
+  <rect x="172.5" y="134.5" width="5" height="5" rx="1" fill="#0e6b5e"/>
+  <path d="M177.5 137l2.5-2v4z" fill="#0e6b5e"/>
+  <!-- Base -->
+  <path d="M38 158h244l-8 10a8 8 0 0 1-6 3H52a8 8 0 0 1-6-3z" fill="#c9d6d3"/>
+  <rect x="142" y="158" width="36" height="4" rx="2" fill="#a9bcb8"/>
+
+  <!-- Care bubble -->
+  <path d="M16 26a12 12 0 0 1 12-12h40a12 12 0 0 1 12 12v14a12 12 0 0 1-12 12H40l-10 9v-9h-2a12 12 0 0 1-12-12z" fill="#fff" stroke="#c9d6d3" stroke-width="1.5"/>
+  <path d="M48 42s-11-6.5-11-13.5a5.5 5.5 0 0 1 11-1.5 5.5 5.5 0 0 1 11 1.5c0 7-11 13.5-11 13.5z" fill="#2a9d8a"/>
+  <!-- Typing bubble -->
+  <path d="M246 12a10 10 0 0 1 10-10h40a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10h-26l-8 7v-7h-6a10 10 0 0 1-10-10z" fill="#fff" stroke="#c9d6d3" stroke-width="1.5"/>
+  <circle cx="264" cy="18" r="3" fill="#93aeaa"/>
+  <circle cx="276" cy="18" r="3" fill="#93aeaa"/>
+  <circle cx="288" cy="18" r="3" fill="#93aeaa"/>
+</svg>
