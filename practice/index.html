@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Practice a CBT session with the TOPAS patient simulator and review intervention feedback.">
+  <title>TOPAS · CBT Practice</title>
+  <link rel="stylesheet" href="practice.css">
+  <script type="module" src="practice.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">TOPAS <span>CBT Practice</span></a>
+    <nav aria-label="Session access"><button id="example">10-turn example</button><button id="access">Sign in</button></nav>
+  </header>
+  <main>
+    <section id="login" class="card login" aria-labelledby="login-title">
+      <h1 id="login-title">CBT practice</h1>
+      <p>You’re the therapist. Talk with a simulated patient and review feedback on each intervention.</p>
+      <form id="login-form">
+        <label for="access-code">Demo access code</label>
+        <div class="inline"><input id="access-code" type="password" autocomplete="current-password" required><button class="primary">Sign in</button></div>
+        <p class="status" id="login-status" role="status"></p>
+      </form>
+    </section>
+    <section id="practice" hidden>
+      <div class="session-heading">
+        <div><h1 id="session-title">Practice session</h1><p id="case-summary">Jordan, 31 · Anxiety in work meetings</p></div>
+        <div class="session-controls" id="session-controls">
+          <div><label for="model">Feedback model</label><select id="model"><option value="topas-qwen">TOPAS + Qwen</option><option value="topas-gpt">TOPAS + GPT-4.1</option><option value="qwen">Qwen only</option><option value="gpt">GPT-4.1 only</option></select></div>
+          <button id="new-session">New session</button>
+        </div>
+        <div id="example-controls" hidden><label for="recording">Recording</label><select id="recording"><option value="gpt">GPT-4.1 feedback</option><option value="policy">TOPAS policy trace</option></select></div>
+      </div>
+      <div class="layout">
+        <section class="card chat" aria-labelledby="chat-title">
+          <header><h2 id="chat-title">Conversation</h2><span id="turn-count"></span></header>
+          <div id="transcript" tabindex="0" aria-label="Conversation transcript"></div>
+          <form id="composer">
+            <label for="message">Therapist message</label>
+            <div class="inline"><textarea id="message" rows="2" maxlength="1200" placeholder="Type your intervention" required></textarea><button id="send" class="primary">Send</button></div>
+            <p id="chat-status" class="status" role="status"></p>
+          </form>
+        </section>
+        <aside class="card review" aria-labelledby="review-title">
+          <header><h2 id="review-title">Intervention feedback</h2><span id="review-turn"></span></header>
+          <div id="review-content" aria-live="polite"></div>
+          <div id="toggles" aria-label="Trace visibility" hidden>
+            <button data-section="subgoal" aria-pressed="true">Subgoal</button>
+            <button data-section="primitive" aria-pressed="true">Primitive action</button>
+            <button data-section="memory" aria-pressed="false">Memory</button>
+            <button data-section="states" aria-pressed="false">States</button>
+            <button data-section="scores" aria-pressed="false">Scores</button>
+          </div>
+          <div id="trace"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

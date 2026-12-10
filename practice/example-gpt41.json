@@ -1,0 +1,1330 @@
+{
+  "mode": "gpt",
+  "turns": [
+    {
+      "turn": 1,
+      "therapist": "Welcome, Jordan. What would you like to talk about today?",
+      "utterance": "Hi, thanks. I’d like to talk about feeling anxious before work meetings, especially when I have to give updates. It’s been getting in the way of contributing the way I’d like to.",
+      "decision": null,
+      "feedback": {
+        "action": "Open-ended question",
+        "feedback": "You opened the session with a warm, open-ended question that invites the patient to share.",
+        "alternative": "Hi Jordan, it's good to see you. How have things been for you since our last session?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "unknown"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 2,
+      "therapist": "Could you walk me through one recent meeting when that came up?",
+      "utterance": "Sure. Last week during our team meeting, I was scheduled to give a brief update on a project. As the meeting approached, I felt my heart racing and kept worrying that I’d stumble over my words or forget something important. When it was my turn, I hesitated before speaking and ended up reading directly from my notes instead of just summarizing. I noticed myself avoiding eye contact and feeling tense throughout. Afterward, I kept replaying the moment, thinking everyone probably saw that I was nervous and maybe questioned whether I was prepared.",
+      "decision": null,
+      "feedback": {
+        "action": "Eliciting a specific example",
+        "feedback": "The draft effectively invites the patient to describe a concrete situation, which can help ground the discussion.",
+        "alternative": "Can you tell me what goes through your mind just before or during one of those meetings when you start to feel anxious?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "worsening",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "rigid/automatic negative thoughts"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "unknown",
+          "changed": true
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "unknown"
+          ],
+          "changed": true
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 3,
+      "therapist": "What was going through your mind just before you spoke?",
+      "utterance": "I was thinking, “Don’t mess this up.” I kept worrying that if I paused or lost my place, everyone would notice and judge me for it. I felt pressure to sound confident and clear, but I was convinced that any sign of hesitation would make me look unprepared or incapable. It’s almost like I was scanning for mistakes before I even started talking.",
+      "decision": null,
+      "feedback": {
+        "action": "Elicit automatic thoughts",
+        "feedback": "The draft directly asks about the patient's thoughts before speaking, which is a core CBT move, but it could acknowledge the patient's distress and encourage elaboration.",
+        "alternative": "It sounds like that moment was really stressful for you. Can you recall what specific thoughts were running through your mind just before you started speaking?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "previous": [
+            "anxiety/fear"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "worsening",
+          "previous": "worsening",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "rigid/automatic negative thoughts",
+            "schema activation"
+          ],
+          "previous": [
+            "rigid/automatic negative thoughts"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 4,
+      "therapist": "What did you do in response to that thought?",
+      "utterance": "I tightened my grip on my notes and focused on reading them word-for-word, instead of trying to summarize or speak naturally. I avoided looking up at anyone because I was afraid I’d see disappointment or judgment in their faces. I tried to keep my voice steady, but I felt tense and just wanted to get through it as quickly as possible. Afterwards, I mentally replayed everything, picking apart any moments where I hesitated or didn’t sound confident.",
+      "decision": null,
+      "feedback": {
+        "action": "Exploring behavioral response to automatic thoughts",
+        "feedback": "The draft focuses on the patient's actions after experiencing anxious thoughts, which is useful but might miss an opportunity to validate their feelings and further explore the thoughts before moving to behavior.",
+        "alternative": "It sounds like those thoughts put a lot of pressure on you. What was it like for you in that moment, and how did you respond?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "worsening",
+          "previous": "worsening",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "rigid/automatic negative thoughts",
+            "schema activation"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 5,
+      "therapist": "What did you notice other people actually did or said?",
+      "utterance": "Honestly, I was so focused on my own anxiety that I didn’t pay much attention to their reactions at the time. Looking back, I don’t remember anyone saying anything negative or giving me weird looks. A couple of people just nodded, and the meeting moved on. No one commented on how I presented, but even after, I kept imagining that they must have noticed I was nervous or thought less of me. It’s hard to tell if that’s actually true or just what I assume.",
+      "decision": null,
+      "feedback": {
+        "action": "Reality testing",
+        "feedback": "The draft asks the patient to recall observable behaviors from others, which supports examining evidence for their anxious thoughts.",
+        "alternative": "When you look back on that meeting, do you remember any specific reactions from your colleagues—like what they said or did—that might help you check whether your worries matched what actually happened?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "worsening",
+          "previous": "worsening",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 6,
+      "therapist": "What is another way you could make sense of that reaction?",
+      "utterance": "Maybe they were just listening and taking in the information, not judging how I delivered it. It’s possible that most people were more focused on the update itself than on how nervous I seemed. Since no one said anything negative and just nodded, maybe they felt it was a normal presentation and didn’t think twice about it. I guess I tend to assume the worst, but it could be that my anxiety is making me interpret their reactions in a way that isn’t accurate.",
+      "decision": null,
+      "feedback": {
+        "action": "Socratic questioning",
+        "feedback": "The draft invites the patient to consider alternative interpretations, but it is somewhat vague and might benefit from more specificity related to the patient's experience.",
+        "alternative": "Given what you actually observed—people nodding and the meeting moving on—what are some possible explanations for their reactions besides them judging you negatively?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "worsening",
+          "previous": "worsening",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 7,
+      "therapist": "Is there a small change you would feel comfortable trying in your next meeting?",
+      "utterance": "I think I could try looking up once or twice while I’m speaking, instead of keeping my eyes glued to my notes the whole time. Even just making brief eye contact might help me feel a bit more connected, and maybe I’ll notice that people are just listening and not judging. I don’t feel ready to ditch my notes entirely yet, but I could aim for that small step.",
+      "decision": null,
+      "feedback": {
+        "action": "Collaborative Experimentation",
+        "feedback": "The therapist invites the patient to consider a behavioral experiment but could further validate the patient's insight and reinforce their alternative interpretation before moving forward.",
+        "alternative": "That’s a really thoughtful reflection—recognizing that your anxiety might be influencing how you interpret others’ reactions. Given that possibility, what’s one small thing you might try in your next meeting to test out this new perspective?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "shame/guilt",
+            "hope/optimism"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "shame/guilt"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "improving",
+          "previous": "worsening",
+          "changed": true
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "rigid/automatic negative thoughts",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 8,
+      "therapist": "What would help you decide afterward whether that change was useful?",
+      "utterance": "I think I could pay attention to how I feel during and after the meeting, and maybe jot down what I actually noticed from people’s reactions. If I try looking up, I could see if it makes me feel less tense or if I notice anyone responding positively—like nodding or just listening. I could also check whether I still end up replaying the moment in my head or if it feels a bit less stressful afterward. That might help me figure out if making eye contact is a useful step for me.",
+      "decision": null,
+      "feedback": {
+        "action": "Inviting post-experiment reflection",
+        "feedback": "The draft invites the patient to evaluate the outcome of their behavioral experiment, which is a useful CBT strategy, but the question is somewhat abstract and may feel vague to the patient at this stage.",
+        "alternative": "After you try making brief eye contact, what are some specific things you could look for afterward to help you judge how it went?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "hope/optimism"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "shame/guilt",
+            "hope/optimism"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "improving",
+          "previous": "improving",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "safety behaviors",
+            "active coping/skills use"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "emotional avoidance",
+            "safety behaviors"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 9,
+      "therapist": "What could make it harder to try, and how might you work around that?",
+      "utterance": "If I start feeling really anxious right before my turn, I might default back to just reading my notes and avoiding eye contact again. Sometimes the fear gets so strong that it feels safer to stick with what I know, even if I want to change. Maybe I could remind myself before the meeting that I only have to look up once or twice—not force myself to do more than that. I could also practice making eye contact with a colleague beforehand or visualize myself doing it, so it feels less intimidating when it happens. If it still feels too hard in the moment, I guess I could just try again next time and not beat myself up for slipping back.",
+      "decision": null,
+      "feedback": {
+        "action": "Eliciting potential obstacles",
+        "feedback": "The draft helpfully anticipates barriers to change, but the phrasing is a bit abstract and could be made more collaborative and validating of the patient's efforts.",
+        "alternative": "It sounds like you’ve thought through a helpful step. What do you think might get in the way of trying this, and how could we plan together to make it feel a bit more manageable for you?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "hope/optimism"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "hope/optimism"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "improving",
+          "previous": "improving",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "safety behaviors",
+            "active coping/skills use"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "safety behaviors",
+            "active coping/skills use"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "previous": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    },
+    {
+      "turn": 10,
+      "therapist": "What part of our conversation feels most useful to take away?",
+      "utterance": "I think realizing that my assumptions about others judging me might not be accurate is pretty helpful. Just the idea that people are probably focused on the information, not picking apart how I’m presenting, makes the situation feel a little less threatening. Also, breaking the change down into something small—like looking up once or twice—feels manageable and less overwhelming than trying to overhaul everything at once. I like the idea of paying attention to how I actually feel and what I notice, rather than what I imagine others are thinking. That gives me something concrete to focus on instead of just my anxiety.",
+      "decision": null,
+      "feedback": {
+        "action": "Summarizing and consolidating learning",
+        "feedback": "The draft invites reflection but is broad and shifts away from the patient’s actionable plan and anticipated barriers.",
+        "alternative": "You’ve come up with a concrete step and thought through some ways to handle challenges. Before we wrap up, would you like to set a reminder or jot down the strategies you want to try for your next meeting?"
+      },
+      "patient_states": [
+        {
+          "name": "Current Emotional State/Affect",
+          "value": [
+            "anxiety/fear",
+            "hope/optimism"
+          ],
+          "previous": [
+            "anxiety/fear",
+            "hope/optimism"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Symptom Severity/Distress Level",
+          "value": "moderate",
+          "previous": "moderate",
+          "changed": false
+        },
+        {
+          "name": "Profile of Current Symptoms/Diagnosis",
+          "value": "improving",
+          "previous": "improving",
+          "changed": false
+        },
+        {
+          "name": "Motivation and Readiness for Change/Treatment/Exposure",
+          "value": "high/committed",
+          "previous": "high/committed",
+          "changed": false
+        },
+        {
+          "name": "Session Engagement and Participation",
+          "value": [
+            "fully engaged/active"
+          ],
+          "previous": [
+            "fully engaged/active"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Current Coping and Avoidance Strategies",
+          "value": [
+            "behavioral avoidance",
+            "safety behaviors",
+            "active coping/skills use"
+          ],
+          "previous": [
+            "behavioral avoidance",
+            "safety behaviors",
+            "active coping/skills use"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Cognitive Flexibility, Automatic Thoughts, and Reappraisal",
+          "value": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk",
+            "acceptance/open stance"
+          ],
+          "previous": [
+            "active cognitive reappraisal",
+            "schema activation",
+            "overestimation of risk"
+          ],
+          "changed": true
+        },
+        {
+          "name": "Attention and Symptom Monitoring",
+          "value": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "previous": [
+            "internally focused",
+            "symptom scanning"
+          ],
+          "changed": false
+        },
+        {
+          "name": "Awareness, Insight, and Self-monitoring",
+          "value": "developing/advanced insight",
+          "previous": "developing/advanced insight",
+          "changed": false
+        },
+        {
+          "name": "Willingness and Openness to Disclose/Engage",
+          "value": "fully open",
+          "previous": "fully open",
+          "changed": false
+        },
+        {
+          "name": "Therapeutic Alliance and Support Network Involvement",
+          "value": "strong/supportive",
+          "previous": "strong/supportive",
+          "changed": false
+        },
+        {
+          "name": "Adherence and Response to Assignments/Tasks",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Generalization and Maintenance of Therapy Gains",
+          "value": "unknown",
+          "previous": "unknown",
+          "changed": false
+        },
+        {
+          "name": "Medication Use and Side Effects",
+          "value": [
+            "no_medication"
+          ],
+          "previous": [
+            "no_medication"
+          ],
+          "changed": false
+        }
+      ],
+      "state_retained": false,
+      "ended": false
+    }
+  ]
+}
