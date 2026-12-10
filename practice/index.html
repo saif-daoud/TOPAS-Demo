@@ -27,10 +27,24 @@
       <div class="session-heading">
         <div><h1 id="session-title">Practice session</h1><p id="case-summary">Jordan, 31 · Anxiety in work meetings</p></div>
         <div class="session-controls" id="session-controls">
-          <div><label for="model">Feedback model</label><select id="model"><option value="topas-qwen">TOPAS + Qwen</option><option value="topas-gpt">TOPAS + GPT-4.1</option><option value="qwen">Qwen only</option><option value="gpt">GPT-4.1 only</option></select></div>
+          <div>
+            <label for="model">Feedback model</label>
+            <select id="model">
+              <option value="gpt">GPT-4.1</option>
+              <option value="topas-gpt">GPT-4.1 + TOPAS</option>
+              <option value="qwen">Qwen</option>
+              <option value="topas-qwen" selected>Qwen + TOPAS</option>
+            </select>
+          </div>
           <button id="new-session">New session</button>
         </div>
-        <div id="example-controls" hidden><label for="recording">Recording</label><select id="recording"><option value="gpt">GPT-4.1 feedback</option><option value="policy">TOPAS policy trace</option></select></div>
+        <div id="example-controls" hidden>
+          <label for="recording">Recording</label>
+          <select id="recording">
+            <option value="gpt">Recorded practice session</option>
+            <option value="policy">Archived TOPAS policy trace</option>
+          </select>
+        </div>
       </div>
       <div class="layout">
         <section class="card chat" aria-labelledby="chat-title">
