@@ -4,25 +4,21 @@ const endpoint = location.hostname === "saif-daoud.github.io" ? "https://polka-e
 // Option values are the backend's `mode` IDs.
 const OPTIONS = { gpt: "GPT-4.1", "topas-gpt": "GPT-4.1 + TOPAS", qwen: "Qwen", "topas-qwen": "Qwen + TOPAS", topas: "TOPAS" };
 const ORDER = ["gpt", "topas-gpt", "qwen", "topas-qwen"];
-const LIVE_CASE = { patient: "Jordan, 31", initial: "J", about: "Anxiety in work meetings · Simulated patient", therapist: "You", reply: "Jordan" };
-// The recorded example uses the same patient and shows the options it was recorded with.
-const EXAMPLE = { ...LIVE_CASE, file: "example-gpt41.json", therapist: "Therapist" };
-// Top actions: at most three, each valued at least 60% of the way from the lowest to the highest action at that point.
-const TOP = { max: 3, share: 0.6 };
-// How the therapist's own action compares with TOPAS (the server labels it with the TOPAS action space).
-const VERDICTS = {
-  best: { tag: "Best option", line: "What you did is the best option here." },
-  good: { tag: "Good option", line: "What you did is a good option." },
-  other: { tag: "Try another", line: "TOPAS suggests a different approach." },
-};
-// The server closes a session after this many idle seconds (it reports its own value) and unloads its models.
+// The fictional patient of the recorded example, also used with servers that offer no patient choice.
+const JORDAN = { id: null, name: "Jordan, 31", initial: "J", about: "Anxiety in work meetings", reply: "Jordan" };
+const EXAMPLE = { file: "example-gpt41.json", therapist: "Therapist" };
+// TOPAS shows the top primitive actions of its subgoal, by value.
+const TOP = 3;
+// How the therapist's subgoal and action compare with TOPAS (the server labels the message with the TOPAS action space).
+const VERDICTS = { best: "Best option", good: "Good option", other: "Try another" };
+// After this many idle seconds (the server reports its own value) the session gives its model back; the next message resumes it.
 const IDLE_DEFAULT = 180;
 const PING_EVERY = 30000;
 
 const state = {
   code: "", session: null, sessionModes: [], turns: [], example: false, exampleModes: [], choice: [],
-  busy: false, ended: false, endedReason: "", pending: null, open: new Set(),
-  idle: IDLE_DEFAULT, lastSeen: 0, lastPing: 0, canPing: true,
+  patients: [JORDAN], patient: null, busy: false, ended: false, endedReason: "", pending: null, open: new Set(),
+  idle: IDLE_DEFAULT, lastSeen: 0, lastPing: 0, canPing: true, paused: false,
 };
 let timer = null;
 
@@ -55,7 +51,13 @@ function chevron() {
 const asList = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
 const known = (value) => asList(value).filter((item) => item != null && item !== "" && String(item).toLowerCase() !== "unknown");
 const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
-const caseInfo = () => (state.example ? EXAMPLE : LIVE_CASE);
+const firstName = (name) => name.split(/[\s,]/)[0];
+const currentPatient = () => (state.example ? JORDAN : state.patients.find((item) => item.id === state.patient) || state.patients[0]);
+function caseInfo() {
+  const patient = currentPatient();
+  return { patient: patient.name, initial: patient.initial, about: `${patient.about} · Simulated patient`,
+    reply: patient.reply || firstName(patient.name), therapist: state.example ? EXAMPLE.therapist : "You" };
+}
 const optionInputs = () => [...document.querySelectorAll('input[name="option"]')];
 const byOrder = (modes) => [...modes].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 const selectedModes = () => byOrder(optionInputs().filter((input) => input.checked).map((input) => input.value));
@@ -93,16 +95,19 @@ async function api(path, method = "GET", body, code = state.code) {
 
 /* ---------- Feedback content ---------- */
 
+// The TOP actions by value (by probability when values are missing), and the TOPAS action if it is not among them.
 function topActions(rows = []) {
   const hasQ = rows.some((row) => Number.isFinite(row.q));
   const score = (row) => (hasQ ? row.q : row.probability);
   const scored = rows.filter((row) => Number.isFinite(score(row))).sort((a, b) => score(b) - score(a));
   if (!scored.length) return { hasQ, items: [] };
-  const best = score(scored[0]);
-  const span = best - score(scored[scored.length - 1]);
-  const strength = (row) => (hasQ ? (span > 1e-9 ? 1 - (best - score(row)) / span : 1) : best > 0 ? score(row) / best : 0);
-  const items = scored.filter((row) => strength(row) >= TOP.share).slice(0, TOP.max);
-  return { hasQ, items: items.map((row) => ({ row, strength: strength(row), score: score(row) })) };
+  const items = scored.slice(0, TOP);
+  const chosen = scored.find((row) => row.selected);
+  if (chosen && !items.includes(chosen)) items.push(chosen);
+  // Bars place each value between the lowest and the highest action of the subgoal.
+  const high = score(scored[0]);
+  const span = high - score(scored[scored.length - 1]);
+  return { hasQ, items: items.map((row) => ({ row, strength: span > 1e-9 ? 1 - (high - score(row)) / span : 1, score: score(row) })) };
 }
 
 const formatValue = (value) => `${value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}`;
@@ -142,16 +147,49 @@ function stateRow(row) {
     h("span", { class: "state-value" }, before ? [h("span", { class: "was", text: before }), h("span", { class: "arrow", text: " → " })] : null, h("strong", { text: now })));
 }
 
-function actionsSection(decision, yours) {
+function actionsSection(decision, feedback) {
   const ranking = topActions(decision.actions);
   if (!ranking.items.length) return decision.action ? section("Suggested action", h("p", { class: "strong", text: decision.action })) : null;
-  // Only values are shown. Without them the list keeps its order and shows no numbers.
-  return section("Top actions", h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) => h("li", { class: row.selected ? "selected" : null },
-    h("div", { class: "action-line" },
-      h("span", { class: "action-name" }, row.name, row.selected ? h("span", { class: "tag", text: "suggested" }) : null,
-        row.name === yours ? h("span", { class: "tag yours", text: "yours" }) : null),
-      ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
-    ranking.hasQ ? h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(strength * 100)}%` })) : null))), ranking.hasQ ? "Value" : null);
+  // The therapist's action is placed among them only when it serves the same subgoal.
+  const sameSubgoal = feedback?.your_option === decision.subgoal;
+  const yours = sameSubgoal ? feedback?.your_action : null;
+  const verdict = feedback?.verdict;
+  const listed = ranking.items.some(({ row }) => row.name === yours);
+  const note = !feedback?.your_option ? null : !sameSubgoal ?
+    (feedback.your_action ? h("p", { class: "muted small", text: `Your action, ${feedback.your_action}, serves another subgoal.` }) : null) :
+    !listed ? h("p", { class: "yours-note v-other", text: yours ? `Your action, ${yours}, is not in the top ${TOP}.` : "Your message did not match an action of this subgoal." }) : null;
+  return section(`Top ${TOP} actions for this subgoal`, [
+    h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) => {
+      const mine = row.name === yours;
+      return h("li", { class: [row.selected ? "selected" : "", mine ? `yours v-${verdict}` : ""].join(" ").trim() || null },
+        h("div", { class: "action-line" },
+          h("span", { class: "action-name" }, row.name, row.selected ? h("span", { class: "tag", text: "TOPAS" }) : null,
+            mine ? h("span", { class: "tag yours", text: "yours" }) : null),
+          ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
+        ranking.hasQ ? h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(8 + strength * 92)}%` })) : null);
+    })),
+    note,
+  ], ranking.hasQ ? "Value" : null);
+}
+
+// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise the TOPAS subgoal is the alternative, in red.
+function subgoalSection(decision, feedback) {
+  if (!decision.subgoal) return null;
+  const yours = feedback?.your_option;
+  if (!yours) return section("Subgoal", h("p", { class: "strong", text: decision.subgoal }));
+  if (yours === decision.subgoal) {
+    return section("Subgoal", h("div", { class: "pick v-best" }, h("span", { class: "pick-label", text: "✓ You chose the best subgoal" }), h("p", { class: "strong", text: decision.subgoal })));
+  }
+  return section("Subgoal", h("div", { class: "pick v-other" },
+    h("p", {}, h("span", { class: "pick-label", text: "Yours" }), h("span", { class: "was-goal", text: yours })),
+    h("p", {}, h("span", { class: "pick-label", text: "Alternative" }), h("strong", { text: decision.subgoal }))));
+}
+
+function alternativeSection(feedback) {
+  if (!feedback?.alternative) return null;
+  const verdict = feedback.verdict;
+  return section(verdict === "best" ? "Another way to say it" : "Try saying",
+    h("blockquote", { class: VERDICTS[verdict] ? `v-${verdict}` : null, text: feedback.alternative }));
 }
 
 function conversationState(states = []) {
@@ -169,30 +207,29 @@ function memorySection(decision) {
     h("p", { class: "muted", text: "Nothing retrieved" }));
 }
 
-function verdictSection({ feedback, decision }) {
-  const verdict = VERDICTS[feedback?.verdict];
-  if (!verdict) return null;
-  const yours = feedback.your_action || feedback.your_option;
-  const others = topActions(decision?.actions).items.map(({ row }) => row.name).filter((name) => name !== feedback.your_action);
-  const best = decision?.action || feedback.action;
-  return h("section", { class: `verdict-box v-${feedback.verdict}` },
-    h("p", { class: "verdict-line", text: verdict.line }),
-    h("dl", {},
-      yours ? [h("dt", { text: "You" }), h("dd", { text: yours })] : null,
-      feedback.verdict === "best" ? (others.length ? [h("dt", { text: "Other good options" }), h("dd", { text: others.join(" · ") })] : null) :
-        best ? [h("dt", { text: "Best option" }), h("dd", { text: best })] : null));
+// Only what this turn adds to or changes in the session memory. TOPAS updates it when a subgoal ends.
+function storedSection(decision) {
+  if (!Array.isArray(decision.memory_stored)) return null;
+  const rows = decision.memory_stored;
+  return section("Memory stored this turn", rows.length ? limited(rows, 4, (row) => h("li", {},
+    h("span", { class: `tag ${row.change === "updated" ? "updated" : "new"}`, text: row.change === "updated" ? "updated" : "new" }),
+    h("span", { class: "stored-text", text: row.text }),
+    row.kind && row.kind !== "Link" ? h("span", { class: "stored-kind", text: row.kind }) : null), "stored") :
+    h("p", { class: "muted", text: "Nothing new. Memory is updated when a subgoal ends." }));
 }
 
 function cardBody(review) {
   const { feedback, decision } = review;
+  const text = feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null;
+  if (!decision) return [text, alternativeSection(feedback)];
   return [
-    verdictSection(review),
-    feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null,
-    feedback?.alternative ? section(feedback.verdict === "best" ? "Another way to say it" : "Try saying", h("blockquote", { text: feedback.alternative })) : null,
-    decision?.subgoal ? section("Focus", h("p", { class: "strong", text: decision.subgoal })) : null,
-    decision ? actionsSection(decision, feedback?.your_action) : null,
-    decision ? conversationState(decision.states) : null,
-    decision ? memorySection(decision) : null,
+    text,
+    subgoalSection(decision, feedback),
+    alternativeSection(feedback),
+    actionsSection(decision, feedback),
+    storedSection(decision),
+    memorySection(decision),
+    conversationState(decision.states),
   ];
 }
 
@@ -216,7 +253,7 @@ function feedbackCard(index, mode, review) {
   card.append(
     h("button", { type: "button", class: "toggle fb-head", "aria-expanded": String(open), "aria-controls": id, disabled: !review, onclick: () => toggle(key, card) },
       h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
-      VERDICTS[verdict] ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict].tag }) : null,
+      VERDICTS[verdict] ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
       h("span", { class: "fb-summary", text: summary }), chevron()),
     h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review) : null));
   return card;
@@ -273,7 +310,10 @@ function pendingRow() {
 function renderTranscript() {
   const rows = state.turns.map(turnRow);
   if (state.pending) rows.push(pendingRow());
-  if (!rows.length && !state.example) rows.push(h("div", { class: "empty" }, h("p", { text: "Select one or more options, then send your first message to Jordan." })));
+  if (!rows.length && !state.example) {
+    const choose = state.patients.length > 1 ? "Choose a patient and one or more options" : "Select one or more options";
+    rows.push(h("div", { class: "empty" }, h("p", { text: `${choose}, then send your first message to ${caseInfo().reply}.` })));
+  }
   $("transcript").replaceChildren(...rows);
 }
 
@@ -281,9 +321,14 @@ function renderTranscript() {
 
 function render() {
   const info = caseInfo();
+  const choosing = !state.example && state.patients.length > 1;
   $("patient-avatar").textContent = info.initial;
   $("patient-name").textContent = info.patient;
-  $("patient-about").textContent = info.about;
+  $("patient-name").hidden = choosing;
+  $("patient-label").hidden = !choosing;
+  $("patient").hidden = !choosing;
+  if (choosing) $("patient").value = currentPatient().id;
+  $("patient-about").textContent = choosing ? info.about.split(" · ").slice(1).join(" · ") : info.about;
   $("message").placeholder = `Message ${info.reply}…`;
   renderTranscript();
   const banner = state.example ? { text: "This is a recorded example.", action: state.code ? "Back to practice" : "Sign in to practice" } :
@@ -295,9 +340,11 @@ function render() {
   }
   $("composer").hidden = Boolean(banner);
   $("options-note").textContent = state.example ? "Options used in this example." :
-    state.session ? "Locked for this session. Start a new session to change." : "Choose one or more to compare.";
+    state.session ? (state.patients.length > 1 ? "Patient and options are locked for this session. Start a new session to change." :
+      "Locked for this session. Start a new session to change.") : "Choose one or more to compare.";
   controls();
   autoGrow();
+  watchIdle();
 }
 
 function screens() {
@@ -315,6 +362,7 @@ function screens() {
 function controls() {
   for (const id of ["example", "example-cta", "access", "new-session", "banner-action"]) $(id).disabled = state.busy;
   for (const input of optionInputs()) input.disabled = state.busy || state.example || Boolean(state.session);
+  $("patient").disabled = state.busy || state.example || Boolean(state.session);
   $("message").readOnly = state.busy || state.ended;
   $("send").disabled = state.busy || state.ended;
 }
@@ -347,7 +395,7 @@ function confirmLeave() {
 
 async function clearSession(keepDraft = false) {
   if (state.session) await api(`sessions/${state.session}`, "DELETE").catch(() => {});
-  Object.assign(state, { session: null, sessionModes: [], turns: [], ended: false, endedReason: "", pending: null, open: new Set(), lastPing: 0 });
+  Object.assign(state, { session: null, sessionModes: [], turns: [], ended: false, endedReason: "", pending: null, open: new Set(), lastPing: 0, paused: false });
   if (!keepDraft) $("message").value = "";
   setStatus("");
   render();
@@ -356,10 +404,9 @@ async function clearSession(keepDraft = false) {
 /* ---------- Inactivity ---------- */
 
 const minutes = (seconds) => (seconds % 60 ? `${seconds} seconds` : plural(seconds / 60, "minute"));
-const clock = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const touch = () => { state.lastSeen = Date.now(); };
 
-// Reading or typing counts as activity: tell the server at most every 30 seconds so the session stays loaded.
+// Reading or typing counts as activity: tell the server at most every 30 seconds so the session keeps its model.
 async function stillHere() {
   if (!state.session || state.ended || state.busy || state.example || !state.canPing || Date.now() - state.lastPing < PING_EVERY) return;
   state.lastPing = Date.now();
@@ -368,34 +415,26 @@ async function stillHere() {
     state.idle = result.idle_seconds || state.idle;
     touch();
   } catch (error) {
-    if (error.status === 410) closeIdle();
+    if (error.status === 410) expire(error.message);
     else if (error.status === 404 || error.status === 405) state.canPing = false; // older server: only messages count
   }
 }
 
-function closeIdle() {
+// The server no longer has this session (it expired or the server restarted).
+function expire(message) {
   if (!state.session || state.ended) return;
-  api(`sessions/${state.session}`, "DELETE").catch(() => {});
   if (!state.turns.length) Object.assign(state, { session: null, sessionModes: [] });
-  else Object.assign(state, { ended: true, endedReason: `This session closed after ${minutes(state.idle)} without activity, so others can use the server.` });
+  else Object.assign(state, { ended: true, endedReason: message });
   render();
 }
 
+// Without activity the server gives the model to others. The session is kept: the next message continues it.
 function watchIdle() {
-  const note = $("idle-note");
-  if (!state.session || state.ended || state.busy || state.example) {
-    note.textContent = "";
-    return;
-  }
-  const left = state.idle * 1000 - (Date.now() - state.lastSeen);
-  if (left <= 0) {
-    note.textContent = "";
-    closeIdle();
-    return;
-  }
-  const warning = left <= 30000 ? `No activity: this session closes in ${clock(left)}.` : "";
-  if (warning && !note.textContent) announce("This session closes in 30 seconds without activity.");
-  note.textContent = warning;
+  const live = state.session && !state.ended && !state.busy && !state.example && state.turns.length;
+  if (live && !state.paused && Date.now() - state.lastSeen >= state.idle * 1000) state.paused = true;
+  const text = live && state.paused ?
+    `Paused after ${minutes(state.idle)} without activity, so others can use the model. Your next message picks up where you left off.` : "";
+  if ($("idle-note").textContent !== text) $("idle-note").textContent = text;
 }
 
 async function loadExample() {
@@ -451,6 +490,20 @@ async function newSession() {
   $("message").focus();
 }
 
+// Servers without a patient choice keep the fictional patient.
+async function loadPatients() {
+  let patients = [];
+  try {
+    patients = (await api("patients")).patients || [];
+  } catch {
+    patients = [];
+  }
+  state.patients = patients.length ? patients : [JORDAN];
+  if (!state.patients.some((item) => item.id === state.patient)) state.patient = state.patients[0].id;
+  $("patient").replaceChildren(...state.patients.map((item) =>
+    h("option", { value: item.id ?? "", text: `${item.name} · ${item.about.split(" · ")[0]}` })));
+}
+
 /* ---------- Events ---------- */
 
 $("login-form").addEventListener("submit", async (event) => {
@@ -468,6 +521,7 @@ $("login-form").addEventListener("submit", async (event) => {
     if (endpoint && result.mode !== "live") throw new Error("Live practice is temporarily unavailable.");
     state.code = code;
     $("access-code").value = "";
+    await loadPatients();
     screens();
     $("message").focus();
   } catch (error) {
@@ -499,6 +553,11 @@ $("banner-action").addEventListener("click", async () => {
   await leaveExample();
   screens();
   (state.code ? $("message") : $("access-code")).focus();
+});
+
+$("patient").addEventListener("change", (event) => {
+  state.patient = event.target.value;
+  render();
 });
 
 for (const input of optionInputs()) {
@@ -542,8 +601,9 @@ $("composer").addEventListener("submit", async (event) => {
   const post = async () => {
     if (!state.session) {
       const modes = selectedModes();
+      const patient = currentPatient().id;
       // `mode` keeps older servers working; they return feedback for the first option only.
-      const created = await api("sessions", "POST", { mode: modes[0], modes });
+      const created = await api("sessions", "POST", patient ? { mode: modes[0], modes, patient } : { mode: modes[0], modes });
       Object.assign(state, { session: created.session_id, sessionModes: modes, idle: created.idle_seconds || IDLE_DEFAULT });
     }
     return api(`sessions/${state.session}/turns`, "POST", { message, turn: state.turns.length + 1 });
@@ -560,6 +620,7 @@ $("composer").addEventListener("submit", async (event) => {
     }
     state.turns.push({ ...turn, therapist: message, reviews: reviewsOf(turn, state.sessionModes[0]) });
     state.ended = turn.ended;
+    state.paused = false;
     added = state.turns.length - 1;
     announce(`${caseInfo().reply} replied. Feedback is ready.`);
   } catch (error) {

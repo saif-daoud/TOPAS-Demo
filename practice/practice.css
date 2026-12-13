@@ -35,6 +35,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .muted { color: var(--muted); }
+.small { font-size: .82rem; }
 .strong { font-weight: 600; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 2px rgba(19, 41, 45, .04), 0 8px 24px rgba(19, 41, 45, .05); }
 
@@ -93,9 +94,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .session-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; }
 .case { display: flex; align-items: center; gap: .75rem; }
-.case div { display: grid; }
+.case-text { display: grid; justify-items: start; min-width: 0; }
 .case strong { font-size: 1.05rem; }
 .case span:not(.avatar) { font-size: .85rem; color: var(--muted); }
+.case-label { font-size: .72rem; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: .2rem; }
+.patient-select {
+  max-width: 100%; padding: .3rem 2rem .3rem .6rem; border-radius: 10px; border: 1.5px solid var(--line-strong); background-color: #fff;
+  font-size: 1rem; font-weight: 650; cursor: pointer; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a6064' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .55rem center; background-size: 1rem;
+}
+.patient-select:hover:not(:disabled) { border-color: var(--accent); }
+.patient-select:disabled { cursor: not-allowed; background-image: none; padding-right: .6rem; border-color: var(--line); background-color: var(--surface-2); color: var(--ink); opacity: 1; }
+.case-text #patient-about { margin-top: .15rem; }
 .avatar {
   width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none;
   font-weight: 700; color: #5b3d0c; background: linear-gradient(135deg, #fde8b6, #f3c389);
@@ -190,20 +201,30 @@ blockquote { margin: 0; padding: .55rem .75rem; border-left: 3px solid var(--opt
 .action-name { font-weight: 550; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .action-value { font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); }
 .tag { font-size: .66rem; font-weight: 700; padding: 0 .4rem; border-radius: 999px; background: var(--opt-wash); color: var(--opt); border: 1px solid currentColor; }
-.tag.yours { background: #fff; color: var(--ink); border-color: var(--line-strong); }
+.tag.yours { background: #fff; color: var(--v, var(--ink)); border-color: currentColor; }
+.tag.new { background: #e8f5ec; color: #17663f; }
+.tag.updated { background: #eef1f7; color: #3d4f7a; }
 
-/* How the therapist's own action compares with TOPAS */
+/* How the therapist's subgoal and action compare with TOPAS: best green, good amber, otherwise red. */
 .v-best { --v: #17663f; --v-wash: #e8f5ec; }
-.v-good { --v: #1f5f8b; --v-wash: #e9f2f9; }
-.v-other { --v: #8a4b0f; --v-wash: #fbf1e4; }
+.v-good { --v: #8a5a00; --v-wash: #fdf3dc; }
+.v-other { --v: #b42318; --v-wash: #fdecea; }
 .verdict { flex: none; font-size: .68rem; font-weight: 750; padding: .1rem .5rem; border-radius: 999px; color: var(--v); background: var(--v-wash); border: 1px solid currentColor; }
 .verdict.v-best::before { content: "✓ "; }
-.verdict-box { display: grid; gap: .45rem; padding: .65rem .75rem; border-radius: 10px; background: var(--v-wash); border: 1px solid color-mix(in srgb, var(--v) 30%, transparent); }
-.verdict-line { font-weight: 650; color: var(--v); }
-.v-best .verdict-line::before { content: "✓ "; }
-.verdict-box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .2rem .75rem; font-size: .86rem; }
-.verdict-box dt { color: var(--muted); }
-.verdict-box dd { margin: 0; font-weight: 600; }
+.pick { display: grid; gap: .3rem; padding: .55rem .75rem; border-radius: 10px; background: var(--v-wash); border: 1px solid color-mix(in srgb, var(--v) 35%, transparent); }
+.pick p { display: flex; flex-wrap: wrap; gap: .1rem .6rem; align-items: baseline; }
+.pick-label { font-size: .72rem; font-weight: 750; letter-spacing: .04em; color: var(--v); }
+.pick p .pick-label { min-width: 5.5rem; color: var(--muted); }
+.pick.v-other strong { color: var(--v); }
+.was-goal { color: var(--muted); }
+blockquote.v-best, blockquote.v-good, blockquote.v-other { border-left-color: var(--v); background: var(--v-wash); }
+.actions li.yours { padding-left: .5rem; margin-left: -.5rem; border-left: 3px solid var(--v); }
+.yours-note { font-size: .84rem; font-weight: 600; color: var(--v); margin-top: .35rem; }
+.stored { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.stored li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; }
+.stored .tag { flex: none; }
+.stored-text { flex: 1 1 12rem; min-width: 0; }
+.stored-kind { font-size: .74rem; color: var(--muted); }
 .bar { height: 6px; border-radius: 999px; background: #e7edeb; overflow: hidden; }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--opt); opacity: .85; }
 .states li { display: grid; gap: .05rem; }
@@ -256,6 +277,9 @@ blockquote { margin: 0; padding: .55rem .75rem; border-left: 3px solid var(--opt
 @media (max-width: 480px) {
   .nav .btn { padding: .45rem .6rem; font-size: .82rem; }
   .msg { max-width: 100%; }
+  .fb-head { flex-wrap: wrap; row-gap: .3rem; }
+  .fb-head .chev { margin-left: auto; }
+  .fb-summary { flex: 1 1 100%; order: 3; }
 }
 
 @media (prefers-reduced-motion: reduce) {
