@@ -7,8 +7,12 @@ const ORDER = ["gpt", "topas-gpt", "qwen", "topas-qwen"];
 // The fictional patient of the recorded example, also used with servers that offer no patient choice.
 const JORDAN = { id: null, name: "Jordan, 31", initial: "J", about: "Anxiety in work meetings", reply: "Jordan" };
 const EXAMPLE = { file: "example-gpt41.json", therapist: "Therapist" };
-// TOPAS shows the top primitive actions of its subgoal, by value.
+// TOPAS shows subgoals sampled from its policy, each with its top primitive actions by value.
 const TOP = 3;
+// Memory node types take these colors in a fixed order; a ninth type and later share the "Other" gray.
+const TYPE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+const OTHER_COLOR = "#8a9a97";
+const SVG = "http://www.w3.org/2000/svg";
 // How the therapist's subgoal compares with TOPAS: its subgoal, another of the top subgoals by value, or another subgoal.
 const VERDICTS = { best: "Best option", good: "Good option", alternative: "Alternative" };
 const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" : VERDICTS[feedback?.verdict] ? feedback.verdict : null);
@@ -16,7 +20,8 @@ const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" :
 const PING_EVERY = 30000;
 
 // One conversation per patient, kept while signed in. The open patient's conversation is spread on `state`.
-const freshChat = () => ({ session: null, sessionModes: [], turns: [], ended: false, endedReason: "", open: new Set(), lastPing: 0, draft: "" });
+// `typeSlots` gives each memory node type its color, in the order the types first appear in this conversation.
+const freshChat = () => ({ session: null, sessionModes: [], turns: [], ended: false, endedReason: "", open: new Set(), lastPing: 0, draft: "", typeSlots: new Map() });
 const CHAT_KEYS = Object.keys(freshChat());
 
 const state = {
@@ -207,7 +212,7 @@ function feedbackSection(feedback) {
   return feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null;
 }
 
-// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise the TOPAS subgoal is the alternative.
+// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise yours is shown next to the suggested one.
 function subgoalSection(decision, feedback) {
   if (!decision.subgoal) return null;
   const yours = feedback?.your_option;
@@ -218,10 +223,54 @@ function subgoalSection(decision, feedback) {
   }
   return section("Subgoal", h("dl", { class: "compare" },
     h("dt", { text: "Yours" }), h("dd", { class: "was-goal", text: yours }),
-    h("dt", { text: "Alternative" }), h("dd", {}, h("strong", { text: decision.subgoal }))), { tone: verdict });
+    h("dt", { text: "Suggested" }), h("dd", {}, h("strong", { text: decision.subgoal }))), { tone: verdict });
 }
 
-// Only the top actions of the TOPAS subgoal, by value. The therapist's action is tagged when it is one of them.
+function actionList(ranking, yours) {
+  return h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) =>
+    h("li", {},
+      h("div", { class: "action-line" },
+        h("span", { class: "action-name" }, row.name, row.name === yours ? h("span", { class: "tag yours", text: "yours" }) : null),
+        ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
+      ranking.hasQ ? valueBar(strength) : null)));
+}
+
+const valueBar = (strength) => h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(8 + strength * 92)}%` }));
+
+const formatShare = (p) => (p < .005 ? "<1%" : `${Math.round(p * 100)}%`);
+
+// Subgoals sampled from the policy, ranked by probability. Each opens to its top actions by value;
+// "yours" marks the therapist's subgoal and action.
+function subgoalsSection(decision, feedback, key) {
+  const byName = new Map((decision.options || []).map((row) => [row.name, row]));
+  const rows = decision.sampled_options.map((name) => byName.get(name)).filter((row) => row && Number.isFinite(row.probability))
+    .sort((a, b) => b.probability - a.probability);
+  if (!rows.length) return null;
+  const table = decision.option_actions || {};
+  const list = h("ul", { class: "subgoals" }, rows.map((row, i) => {
+    const actions = topActions(table[row.name] || (row.name === decision.subgoal ? decision.actions : []));
+    const mine = feedback?.your_option === row.name;
+    const itemKey = `${key}:sg:${row.name}`;
+    const open = actions.items.length > 0 && state.open.has(itemKey);
+    const id = `sg-${key.replace(/[^\w-]/g, "-")}-${i}`;
+    const item = h("li", { class: `subgoal${open ? " open" : ""}` });
+    item.append(
+      h("button", { type: "button", class: "toggle sg-head", "aria-expanded": String(open), "aria-controls": id,
+        disabled: !actions.items.length, onclick: () => toggle(itemKey, item) },
+        h("span", { class: "action-line" },
+          h("span", { class: "action-name" }, row.name, mine ? h("span", { class: "tag yours", text: "yours" }) : null),
+          h("span", { class: "sg-end" }, h("span", { class: "action-value", text: formatShare(row.probability) }),
+            actions.items.length ? chevron() : null)),
+        h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.max(2, Math.round(row.probability * 100))}%` }))),
+      h("div", { id, class: "panel sg-actions", hidden: !open },
+        h("p", { class: "sg-caption" }, h("span", { text: `Top ${TOP} actions` }), actions.hasQ ? h("span", { text: "Value" }) : null),
+        actionList(actions, mine ? feedback?.your_action : null)));
+    return item;
+  }));
+  return section("Subgoals sampled from the policy", list, { aside: "Probability" });
+}
+
+// Older servers: only the top actions of the TOPAS subgoal, by value. The therapist's action is tagged when it is one of them.
 function actionsSection(decision, feedback) {
   const ranking = topActions(decision.actions);
   if (!ranking.items.length) return null;
@@ -250,6 +299,149 @@ function conversationState(states = []) {
   return section("Conversation state changes", limited(changed, 4, stateRow, "states"));
 }
 
+/* ---------- Memory graph ---------- */
+
+function svg(tag, props, ...children) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(props || {})) if (value != null && value !== false) node.setAttribute(key, value);
+  for (const child of children.flat(Infinity)) if (child) node.append(child);
+  return node;
+}
+
+function typeColor(type) {
+  const slots = state.typeSlots;
+  if (!slots.has(type)) slots.set(type, slots.size);
+  return TYPE_COLORS[slots.get(type)] || OTHER_COLOR;
+}
+
+const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1).trimEnd()}…` : text);
+
+// Facts sit on an ellipse around the Patient, grouped by type with a gap between types; two rings when crowded.
+const GRAPH = { width: 360, height: 232 };
+function layout(root, facts) {
+  const groups = new Map();
+  for (const node of facts) groups.set(node.type, [...(groups.get(node.type) || []), node]);
+  const types = [...groups.keys()].sort((a, b) => state.typeSlots.get(a) - state.typeSlots.get(b));
+  const gap = types.length > 1 ? 1 : 0;
+  const slots = facts.length + gap * types.length;
+  const two = facts.length > 14;
+  const cx = GRAPH.width / 2, cy = GRAPH.height / 2;
+  const at = new Map(root ? [[root.id, { x: cx, y: cy }]] : []);
+  let slot = 0, count = 0;
+  for (const type of types) {
+    for (const node of groups.get(type)) {
+      const angle = -Math.PI / 2 + (2 * Math.PI * slot) / slots;
+      const outer = two && count % 2 === 1;
+      const [rx, ry] = two ? (outer ? [150, 95] : [102, 60]) : [128, 82];
+      at.set(node.id, { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+      slot += 1;
+      count += 1;
+    }
+    slot += gap;
+  }
+  return { at, types: types.map((type) => ({ type, count: groups.get(type).length })) };
+}
+
+function nodeLinks(node, edges, byId) {
+  const lines = [];
+  for (const edge of edges) {
+    const other = edge.source === node.id ? byId.get(edge.target) : edge.target === node.id ? byId.get(edge.source) : null;
+    if (!other || other.type === "Patient") continue;
+    lines.push(`${edge.source === node.id ? "→" : "←"} ${edge.relation}: ${clip(other.text, 60)}`);
+  }
+  return lines;
+}
+
+function showTip(box, tip, target, node, text, links) {
+  tip.replaceChildren(...[
+    h("span", { class: "kg-tip-type" }, h("i", { style: `background:${node.type === "Patient" ? "var(--ink)" : typeColor(node.type)}` }), node.type),
+    h("span", { class: "kg-tip-text", text }),
+    node.retrieved || node.change ? h("span", { class: "kg-tip-flags" },
+      node.retrieved ? h("span", { class: "tag retrieved", text: "retrieved for this reply" }) : null,
+      node.change ? h("span", { class: `tag ${node.change}`, text: `${node.change} this turn` }) : null) : null,
+    links.length ? h("ul", { class: "kg-tip-links" }, links.slice(0, 4).map((line) => h("li", { text: line }))) : null,
+  ].filter(Boolean));
+  tip.hidden = false;
+  const area = box.getBoundingClientRect();
+  const dot = target.querySelector(".kg-dot").getBoundingClientRect();
+  const half = tip.offsetWidth / 2;
+  const x = Math.min(Math.max(dot.left + dot.width / 2 - area.left, half + 4), area.width - half - 4);
+  const above = dot.top - area.top - tip.offsetHeight - 8;
+  tip.style.left = `${x - half}px`;
+  tip.style.top = `${above >= 0 ? above : dot.bottom - area.top + 8}px`;
+}
+
+// The whole session memory after this turn: facts colored by type, retrieved facts ringed, new facts badged.
+function memoryGraphSection(decision) {
+  const graph = decision.memory_graph;
+  const root = graph.nodes.find((node) => node.type === "Patient");
+  const facts = graph.nodes.filter((node) => node.type !== "Patient");
+  if (!facts.length) return section("Memory", h("p", { class: "muted", text: "Nothing stored yet" }));
+  facts.forEach((node) => typeColor(node.type));
+  const { at, types } = layout(root, facts);
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const retrieved = facts.filter((node) => node.retrieved).length;
+  const changed = facts.filter((node) => node.change).length;
+  const tip = h("div", { class: "kg-tip", role: "tooltip", hidden: true });
+  const box = h("div", { class: "kg" });
+  const hide = () => { tip.hidden = true; };
+
+  const edges = graph.edges.filter((edge) => at.has(edge.source) && at.has(edge.target)).map((edge) => {
+    const a = at.get(edge.source), b = at.get(edge.target);
+    const spoke = byId.get(edge.source)?.type === "Patient" || byId.get(edge.target)?.type === "Patient";
+    return svg("line", { x1: a.x.toFixed(1), y1: a.y.toFixed(1), x2: b.x.toFixed(1), y2: b.y.toFixed(1), class: spoke ? "kg-spoke" : "kg-link" });
+  });
+  const marks = [root, ...facts].filter(Boolean).map((node) => {
+    const { x, y } = at.get(node.id);
+    const isRoot = node === root;
+    const flags = [node.retrieved ? "retrieved for this reply" : "", node.change ? `${node.change} this turn` : ""].filter(Boolean).join(", ");
+    const g = svg("g", { class: `kg-node${node.retrieved ? " retrieved" : ""}`, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`,
+      tabindex: "0", role: "img", "aria-label": isRoot ? `Patient, ${plural(facts.length, "fact")} remembered` : `${node.type}: ${node.text}${flags ? ` (${flags})` : ""}` },
+      svg("circle", { class: "kg-hit", r: 13 }),
+      node.retrieved ? svg("circle", { class: "kg-halo", r: 11.5 }) : null,
+      svg("circle", { class: "kg-dot", r: isRoot ? 10 : 7, fill: isRoot ? "#13292d" : typeColor(node.type) }),
+      node.change ? svg("circle", { class: "kg-badge", cx: 6.5, cy: -6.5, r: 3.4 }) : null,
+      isRoot ? svg("text", { class: "kg-root", y: 22, "text-anchor": "middle" }, "Patient") : null);
+    const show = () => isRoot ? showTip(box, tip, g, node, `${plural(facts.length, "fact")} remembered`, [])
+      : showTip(box, tip, g, node, node.text, nodeLinks(node, graph.edges, byId));
+    g.addEventListener("pointerenter", show);
+    g.addEventListener("focus", show);
+    g.addEventListener("click", show);
+    g.addEventListener("pointerleave", () => { if (document.activeElement !== g) hide(); });
+    g.addEventListener("blur", hide);
+    g.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+    return g;
+  });
+  box.append(svg("svg", { viewBox: `0 0 ${GRAPH.width} ${GRAPH.height}`, class: "kg-svg", role: "group",
+    "aria-label": `Memory graph: ${plural(facts.length, "fact")} of ${plural(types.length, "type")}` }, edges, marks), tip);
+
+  // The same facts as a list, grouped by type: readable without hovering and with any color vision.
+  const list = h("ul", { class: "kg-list", hidden: true }, types.map(({ type }) => h("li", {},
+    h("span", { class: "kg-list-type" }, h("i", { style: `background:${typeColor(type)}` }), type),
+    h("ul", {}, facts.filter((node) => node.type === type).map((node) => h("li", {}, node.text,
+      node.retrieved ? h("span", { class: "tag retrieved", text: "retrieved" }) : null,
+      node.change ? h("span", { class: `tag ${node.change}`, text: node.change }) : null))))));
+  const listToggle = h("button", { type: "button", class: "link small", text: "Show as list", "aria-expanded": "false" });
+  listToggle.addEventListener("click", () => {
+    list.hidden = !list.hidden;
+    listToggle.textContent = list.hidden ? "Show as list" : "Hide list";
+    listToggle.setAttribute("aria-expanded", String(!list.hidden));
+  });
+  const other = types.filter(({ type }) => typeColor(type) === OTHER_COLOR);
+  const named = types.filter(({ type }) => typeColor(type) !== OTHER_COLOR);
+  return section("Memory", [
+    box,
+    h("div", { class: "kg-keys" },
+      h("span", { class: "kg-key" }, h("span", { class: "kg-key-halo", "aria-hidden": "true" }), retrieved ? `Retrieved for this reply (${retrieved})` : "Nothing retrieved"),
+      h("span", { class: "kg-key" }, changed ? h("span", { class: "kg-key-badge", "aria-hidden": "true" }) : null, changed ? `New or updated this turn (${changed})` : "Nothing new")),
+    h("ul", { class: "kg-types" },
+      named.map(({ type, count }) => h("li", {}, h("i", { style: `background:${typeColor(type)}` }), type, h("span", { class: "kg-count", text: count }))),
+      other.length ? h("li", { title: other.map(({ type }) => type).join(", ") }, h("i", { style: `background:${OTHER_COLOR}` }), "Other",
+        h("span", { class: "kg-count", text: other.reduce((sum, { count }) => sum + count, 0) })) : null),
+    listToggle, list,
+  ], { aside: "Hover or tap a fact" });
+}
+
 function memorySection(decision) {
   if (!decision.memory_supported && !decision.memory?.length) return null;
   return section("Memory retrieved", decision.memory?.length ? h("ul", { class: "memory" }, decision.memory.map((fact) => h("li", { text: fact }))) :
@@ -267,16 +459,16 @@ function storedSection(decision) {
     h("p", { class: "muted", text: "Nothing new" }));
 }
 
-function cardBody(review) {
+function cardBody(review, key) {
   const { feedback, decision } = review;
   if (!decision) return [feedbackSection(feedback), alternativeSection(feedback)];
+  // Older servers and the recorded example have no subgoal actions or memory graph: they keep the earlier fields.
   return [
     feedbackSection(feedback),
     subgoalSection(decision, feedback),
-    actionsSection(decision, feedback),
+    decision.sampled_options ? subgoalsSection(decision, feedback, key) : actionsSection(decision, feedback),
     alternativeSection(feedback),
-    storedSection(decision),
-    memorySection(decision),
+    decision.memory_graph ? memoryGraphSection(decision) : [storedSection(decision), memorySection(decision)],
     conversationState(decision.states),
   ];
 }
@@ -304,7 +496,7 @@ function feedbackCard(index, mode, review) {
       h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
       verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
       h("span", { class: "fb-summary" }, summary), chevron()),
-    h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review) : null));
+    h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review, key) : null));
   return card;
 }
 

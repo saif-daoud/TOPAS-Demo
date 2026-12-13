@@ -256,6 +256,50 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .minus { color: #8a4a3c; text-decoration: line-through; text-decoration-thickness: 1px; }
 .memory { padding-left: 1rem; list-style: disc; gap: .25rem; }
 
+/* Subgoals sampled from the policy, by probability; each opens to its top actions by value. */
+.subgoals { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.sg-head { display: grid; gap: .25rem; width: 100%; padding: .15rem .2rem; margin: -.15rem -.2rem; box-sizing: content-box; background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer; }
+.sg-head:disabled { cursor: default; }
+@media (hover: hover) { .sg-head:hover:not(:disabled) .action-name { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; } }
+.sg-end { display: inline-flex; align-items: center; gap: .35rem; flex: none; }
+.sg-actions { margin: .45rem 0 .15rem .15rem; padding-left: .75rem; border-left: 2px solid var(--line-strong); display: grid; gap: .35rem; }
+.sg-caption { display: flex; justify-content: space-between; gap: .75rem; font-size: .7rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sg-actions .action-name { font-weight: 500; }
+
+/* Memory graph: facts around the Patient, colored by type. Text stays in text colors. */
+.kg { position: relative; }
+.kg-svg { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; }
+.kg-spoke { stroke: #d3dedb; stroke-width: 1; }
+.kg-link { stroke: #8fa5a1; stroke-width: 1.5; }
+.kg-node { cursor: pointer; outline: none; }
+.kg-hit { fill: transparent; }
+.kg-dot { stroke: var(--surface-2); stroke-width: 2; transform-box: fill-box; transform-origin: center; transition: transform .12s; }
+.kg-node:hover .kg-dot, .kg-node:focus-visible .kg-dot { transform: scale(1.25); }
+.kg-node:focus-visible .kg-hit { stroke: var(--ring); stroke-width: 2.5; }
+.kg-halo { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+.kg-badge { fill: #fff; stroke: var(--ink); stroke-width: 1.6; }
+.kg-root { font-size: 9.5px; font-weight: 650; fill: var(--muted); }
+.kg-tip { position: absolute; z-index: 5; width: max-content; max-width: min(17rem, 100%); padding: .5rem .6rem; display: grid; gap: .3rem;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(19, 41, 45, .14);
+  font-size: .82rem; line-height: 1.4; pointer-events: none; }
+.kg-tip-type, .kg-list-type { display: inline-flex; align-items: center; gap: .35rem; font-size: .7rem; font-weight: 750; color: var(--muted); }
+.kg-tip-type i, .kg-list-type i, .kg-types i { width: .6rem; height: .6rem; flex: none; border-radius: 50%; }
+.kg-tip-text { font-weight: 550; }
+.kg-tip-flags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.kg-tip-links { list-style: none; margin: 0; padding: .3rem 0 0; border-top: 1px solid var(--line); display: grid; gap: .1rem; font-size: .76rem; color: var(--muted); }
+.tag.retrieved { background: #fff; color: var(--ink); border-color: var(--ink); }
+.kg-keys { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--muted); }
+.kg-key { display: inline-flex; align-items: center; gap: .35rem; }
+.kg-key-halo { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid var(--ink); }
+.kg-key-badge { width: .55rem; height: .55rem; border-radius: 50%; background: #fff; border: 1.6px solid var(--ink); }
+.kg-types { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: .78rem; }
+.kg-types li { display: inline-flex; align-items: center; gap: .3rem; }
+.kg-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.kg ~ .link { justify-self: start; }
+.kg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.kg-list ul { margin: .15rem 0 0; padding-left: 1.1rem; display: grid; gap: .2rem; }
+.kg-list ul li .tag { margin-left: .4rem; }
+
 /* Composer and banner */
 
 #composer { padding: .7rem clamp(1rem, 2.5vw, 1.75rem) .8rem; border-top: 1px solid var(--line); }
