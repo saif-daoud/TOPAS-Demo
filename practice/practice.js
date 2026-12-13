@@ -18,6 +18,11 @@ const VERDICTS = { best: "Best option", good: "Good option", alternative: "Alter
 const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" : VERDICTS[feedback?.verdict] ? feedback.verdict : null);
 // Reading or typing is reported at most this often, so the session keeps its model on the server.
 const PING_EVERY = 30000;
+// A reply, or a part of it, that failed (for example at a GPT-4.1 rate limit) is asked for again this many times,
+// after the wait the server asks for, else 3, 6, 12, 24, then 30 seconds.
+const RETRIES = 5;
+const waitBefore = (attempt, asked) => 1000 * (Number.isFinite(asked) && asked > 0 ? Math.min(60, asked) : Math.min(30, 3 * 2 ** (attempt - 1)));
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // One conversation per patient, kept while signed in. The open patient's conversation is spread on `state`.
 // `typeSlots` gives each memory node type its color, in the order the types first appear in this conversation.
@@ -26,7 +31,7 @@ const CHAT_KEYS = Object.keys(freshChat());
 
 const state = {
   code: "", view: "patients", shown: "", patients: [JORDAN], patient: null, chats: {},
-  example: false, exampleModes: [], choice: [], busy: false, pending: null, canPing: true,
+  example: false, exampleModes: [], choice: [], busy: false, completing: false, pending: null, canPing: true,
   ...freshChat(),
 };
 let timer = null;
@@ -142,7 +147,9 @@ async function api(path, method = "GET", body, code = state.code) {
       signal: AbortSignal.timeout(method === "GET" ? 8000 : 400000), cache: "no-store",
     });
   } catch {
-    throw new Error("The practice server is unavailable. Try again shortly.");
+    const error = new Error("The practice server is unavailable. Try again shortly.");
+    error.status = 0;
+    throw error;
   }
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data;
@@ -151,6 +158,9 @@ async function api(path, method = "GET", body, code = state.code) {
     "The practice backend is awaiting its server update." : busy ? "The practice server is full right now. Please try again in a few minutes." :
     typeof data?.detail === "string" ? data.detail : "Request failed. Try again.");
   error.status = response.status;
+  error.full = busy;
+  // Seconds the server asks to wait before trying again.
+  error.retryAfter = Number(response.headers.get("Retry-After")) || null;
   throw error;
 }
 
@@ -208,8 +218,9 @@ function stateRow(row) {
     h("span", { class: "state-value" }, before ? [h("span", { class: "was", text: before }), h("span", { class: "arrow", text: " → " })] : null, h("strong", { text: now })));
 }
 
-function feedbackSection(feedback) {
-  return feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null;
+function feedbackSection(feedback, note) {
+  if (feedback?.feedback) return section("Feedback", h("p", { text: feedback.feedback }));
+  return note ? section("Feedback", note) : null;
 }
 
 // Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise yours is shown next to the suggested one.
@@ -342,6 +353,26 @@ function layout(root, facts) {
   return { at, types: types.map((type) => ({ type, count: groups.get(type).length })) };
 }
 
+// Facts that no path of links joins to the Patient.
+function unlinked(root, facts, edges) {
+  const next = new Map();
+  for (const { source, target } of edges) {
+    next.set(source, [...(next.get(source) || []), target]);
+    next.set(target, [...(next.get(target) || []), source]);
+  }
+  const seen = new Set([root.id]);
+  const queue = [root.id];
+  while (queue.length) {
+    for (const id of next.get(queue.shift()) || []) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        queue.push(id);
+      }
+    }
+  }
+  return facts.filter((node) => !seen.has(node.id));
+}
+
 function nodeLinks(node, edges, byId) {
   const lines = [];
   for (const edge of edges) {
@@ -386,7 +417,10 @@ function memoryGraphSection(decision) {
   const box = h("div", { class: "kg" });
   const hide = () => { tip.hidden = true; };
 
-  const edges = graph.edges.filter((edge) => at.has(edge.source) && at.has(edge.target)).map((edge) => {
+  const shown = graph.edges.filter((edge) => at.has(edge.source) && at.has(edge.target));
+  // Each fact not joined to the Patient by any path is linked to it directly.
+  const links = root ? [...shown, ...unlinked(root, facts, shown).map((node) => ({ source: root.id, target: node.id }))] : shown;
+  const edges = links.map((edge) => {
     const a = at.get(edge.source), b = at.get(edge.target);
     const spoke = byId.get(edge.source)?.type === "Patient" || byId.get(edge.target)?.type === "Patient";
     return svg("line", { x1: a.x.toFixed(1), y1: a.y.toFixed(1), x2: b.x.toFixed(1), y2: b.y.toFixed(1), class: spoke ? "kg-spoke" : "kg-link" });
@@ -459,12 +493,12 @@ function storedSection(decision) {
     h("p", { class: "muted", text: "Nothing new" }));
 }
 
-function cardBody(review, key) {
+function cardBody(review, key, note) {
   const { feedback, decision } = review;
-  if (!decision) return [feedbackSection(feedback), alternativeSection(feedback)];
+  if (!decision) return [feedbackSection(feedback, note), alternativeSection(feedback)];
   // Older servers and the recorded example have no subgoal actions or memory graph: they keep the earlier fields.
   return [
-    feedbackSection(feedback),
+    feedbackSection(feedback, note),
     subgoalSection(decision, feedback),
     decision.sampled_options ? subgoalsSection(decision, feedback, key) : actionsSection(decision, feedback),
     alternativeSection(feedback),
@@ -482,8 +516,32 @@ function toggle(key, container) {
   container.querySelector(":scope > .panel").hidden = !open;
 }
 
-function feedbackCard(index, mode, review) {
+// What of this card the server is asked for again: its feedback text, or (TOPAS) the label that compares your subgoal.
+function pendingParts(turn, mode, review) {
+  const missing = turn?.missing || [];
+  const feedback = Boolean(review?.error);
+  const label = mode.startsWith("topas-") && missing.includes("label");
+  if (!review || (!feedback && !label)) return null;
+  const failed = Boolean(turn.retry?.failed);
+  return { feedback, label, failed, attempt: turn.retry?.attempt || 1 };
+}
+
+function tryAgain(index) {
+  return index === state.turns.length - 1 && !state.example ?
+    h("button", { type: "button", class: "link small", text: "Try again", onclick: () => completeTurn(index) }) : null;
+}
+
+function feedbackCard(index, mode, review, turn) {
   const key = `${index}:${mode}`;
+  const pending = pendingParts(turn, mode, review);
+  const retrying = pending && !pending.failed ? `Retrying ${pending.attempt}/${RETRIES}` : "";
+  // A method without any of its reply yet: nothing to open.
+  if (review && !review.feedback && !review.decision) {
+    return h("article", { class: `fb opt-${mode} ${retrying ? "loading" : "missing"}` },
+      h("div", { class: "fb-head" }, h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
+        h("span", { class: "fb-summary", text: retrying ? `${retrying}…` : "Feedback could not be generated" }),
+        retrying ? null : tryAgain(index)));
+  }
   const open = Boolean(review) && state.open.has(key);
   const id = `fb-${index}-${mode}`;
   const card = h("article", { class: `fb opt-${mode}${open ? " open" : ""}${review ? "" : " missing"}` });
@@ -491,12 +549,17 @@ function feedbackCard(index, mode, review) {
   // What the method suggests: the TOPAS subgoal, or the other methods' move. Not the label of the therapist's message.
   const suggested = review ? review.decision?.subgoal || review.feedback?.action : null;
   const summary = suggested ? [h("span", { class: "fb-label", text: "Suggested: " }), suggested] : review ? "Feedback" : "Not available for this turn";
+  const what = pending?.feedback ? "This feedback" : "The comparison with your subgoal";
+  const chip = retrying ? h("span", { class: "verdict v-retry", title: `${what} is being generated again (attempt ${pending.attempt} of ${RETRIES})`, text: retrying }) :
+    verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) :
+      pending?.feedback ? h("span", { class: "verdict v-retry", text: "No feedback" }) : null;
+  const note = pending?.feedback ? h("p", { class: "muted" }, retrying ? `Generating this feedback again · ${retrying}…` :
+    ["This feedback could not be generated. ", tryAgain(index)]) : null;
   card.append(
     h("button", { type: "button", class: "toggle fb-head", "aria-expanded": String(open), "aria-controls": id, disabled: !review, onclick: () => toggle(key, card) },
-      h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
-      verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
+      h("span", { class: "fb-option", text: OPTIONS[mode] || mode }), chip,
       h("span", { class: "fb-summary" }, summary), chevron()),
-    h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review, key) : null));
+    h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review, key, note) : null));
   return card;
 }
 
@@ -535,15 +598,51 @@ function turnRow(turn, index) {
     h("div", { class: "convo" }, therapistMessage(turn.therapist, `${info.therapist} · Turn ${index + 1}`),
       patientMessage(h("p", { class: "bubble", text: turn.utterance }), patientChanges(turn, index))),
     h("div", { class: "feedback", role: "group", "aria-label": `Feedback on turn ${index + 1}` },
-      modesFor(turn).map((mode) => feedbackCard(index, mode, turn.reviews.find((review) => review.mode === mode)))));
+      modesFor(turn).map((mode) => feedbackCard(index, mode, turn.reviews.find((review) => review.mode === mode), turn))));
 }
+
+function refreshTurn(index) {
+  const row = $(`turn-${index}`);
+  if (row && !state.example) row.replaceWith(turnRow(state.turns[index], index));
+}
+
+// Parts of a turn that failed on the server (some methods' feedback, or the label of your message) are asked
+// for again, up to RETRIES times. You can type meanwhile; sending waits until this ends.
+async function completeTurn(index) {
+  const turn = state.turns[index];
+  const session = state.session;
+  if (!turn?.missing?.length || state.busy || !session) return;
+  state.busy = state.completing = true;
+  controls();
+  for (let attempt = 1; attempt <= RETRIES && turn.missing.length; attempt += 1) {
+    turn.retry = { attempt };
+    refreshTurn(index);
+    await pause(waitBefore(attempt, turn.retry_after));
+    try {
+      const reply = await api(`sessions/${session}/turns/${index + 1}/retry`, "POST", {});
+      Object.assign(turn, { reviews: reviewsOf(reply, state.sessionModes[0]), missing: reply.missing || [], retry_after: reply.retry_after });
+    } catch (error) {
+      turn.retry_after = error.retryAfter;
+      // An older server cannot complete a turn, nor can an expired session.
+      if ([401, 404, 405, 410, 422].includes(error.status) || (error.status === 409 && !/still responding/i.test(error.message))) break;
+    }
+  }
+  turn.retry = turn.missing.length ? { failed: true } : null;
+  state.busy = state.completing = false;
+  stash();
+  refreshTurn(index);
+  controls();
+  announce(turn.missing.length ? "Some feedback could not be generated." : "All feedback is ready.");
+}
+
+const waitLabel = () => (state.pending?.retry ? `Retrying ${state.pending.retry}/${RETRIES}` : "Replying");
 
 function pendingRow() {
   const modes = state.sessionModes.length ? state.sessionModes : selectedModes();
   return h("div", { class: "turn pending" },
     h("div", { class: "convo" }, therapistMessage(state.pending.therapist, "You · Sending…"),
       patientMessage(h("div", { class: "bubble dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
-        h("span", { class: "wait" }, "Replying · ", h("span", { id: "wait-timer", text: "0:00" })))),
+        h("span", { class: "wait" }, h("span", { id: "wait-label", text: waitLabel() }), " · ", h("span", { id: "wait-timer", text: "0:00" })))),
     h("div", { class: "feedback" }, modes.map((mode) => h("article", { class: `fb opt-${mode} loading` },
       h("div", { class: "fb-head" }, h("span", { class: "fb-option", text: OPTIONS[mode] }), h("span", { class: "fb-summary", text: "Generating feedback…" }))))));
 }
@@ -629,7 +728,7 @@ function controls() {
   for (const id of ["example", "example-cta", "access", "new-session", "banner-action", "patients-nav", "change-patient"]) $(id).disabled = state.busy;
   for (const button of document.querySelectorAll(".pc-foot button")) button.disabled = state.busy;
   for (const input of optionInputs()) input.disabled = state.busy || state.example || Boolean(state.session);
-  $("message").readOnly = state.busy || state.ended;
+  $("message").readOnly = (state.busy && !state.completing) || state.ended;
   $("send").disabled = state.busy || state.ended;
 }
 
@@ -860,6 +959,9 @@ $("composer").addEventListener("submit", async (event) => {
     if (clock) clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }, 1000);
   let added = -1;
+  // A reply is needed: when generating it fails (for example at a GPT-4.1 rate limit), the message is sent again.
+  const retryable = (error) => error.status === 0 || (error.status === 503 && !error.full) ||
+    (error.status === 409 && /still responding/i.test(error.message));
   const post = async () => {
     if (!state.session) {
       const modes = selectedModes();
@@ -870,20 +972,35 @@ $("composer").addEventListener("submit", async (event) => {
     }
     return api(`sessions/${state.session}/turns`, "POST", { message, turn: state.turns.length + 1 });
   };
-  try {
-    let turn;
+  const send = async () => {
     try {
-      turn = await post();
+      return await post();
     } catch (error) {
       // A session that closed before its first reply has nothing to keep: start a new one.
       if (error.status !== 410 || state.turns.length) throw error;
       Object.assign(state, { session: null, sessionModes: [] });
-      turn = await post();
+      return post();
     }
-    state.turns.push({ ...turn, therapist: message, reviews: reviewsOf(turn, state.sessionModes[0]) });
+  };
+  try {
+    let turn;
+    for (let attempt = 1; !turn; attempt += 1) {
+      try {
+        turn = await send();
+      } catch (error) {
+        if (attempt > RETRIES || !retryable(error)) throw error;
+        state.pending.retry = attempt;
+        const label = $("wait-label");
+        if (label) label.textContent = waitLabel();
+        await pause(waitBefore(attempt, error.retryAfter));
+      }
+    }
+    const missing = turn.missing || [];
+    state.turns.push({ ...turn, therapist: message, reviews: reviewsOf(turn, state.sessionModes[0]), missing,
+      retry: missing.length ? { attempt: 1 } : null });
     state.ended = turn.ended;
     added = state.turns.length - 1;
-    announce(`${caseInfo().reply} replied. Feedback is ready.`);
+    announce(`${caseInfo().reply} replied. ${missing.length ? "Some feedback is still being generated." : "Feedback is ready."}`);
   } catch (error) {
     if (error.status === 410) {
       if (state.turns.length) Object.assign(state, { ended: true, endedReason: error.message });
@@ -900,6 +1017,7 @@ $("composer").addEventListener("submit", async (event) => {
     if (added >= 0) scrollToTurn(added);
     if (!state.ended) $("message").focus({ preventScroll: true });
   }
+  if (added >= 0) await completeTurn(added);
 });
 
 for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) $("workspace").addEventListener(type, stillHere, { passive: true });

@@ -227,6 +227,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .v-alternative, .v-other { --v: #b42318; --v-wash: #fdecea; }
 .verdict { flex: none; font-size: .68rem; font-weight: 750; padding: .1rem .5rem; border-radius: 999px; color: var(--v); background: var(--v-wash); border: 1px solid currentColor; }
 .verdict.v-best::before { content: "✓ "; }
+/* A part of the feedback asked for again after it failed. */
+.verdict.v-retry { --v: var(--muted); --v-wash: var(--surface-2); font-weight: 650; font-variant-numeric: tabular-nums; }
+div.fb-head { cursor: default; }
+.fb-head .link { flex: none; }
 
 /* Each part of a feedback card sits in its own field. */
 .field { display: grid; gap: .3rem; padding: .6rem .75rem; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
