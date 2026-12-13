@@ -567,7 +567,8 @@ function feedbackCard(index, mode, review, turn) {
   const summary = suggested ? [h("span", { class: "fb-label", text: "Suggested: " }), suggested] : review ? "Feedback" : "Not available for this turn";
   const what = pending?.feedback ? "This feedback" : "The comparison with your subgoal";
   const chip = retrying ? h("span", { class: "verdict v-retry", title: `${what} is being generated again (attempt ${pending.attempt} of ${RETRIES})`, text: retrying }) :
-    verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) :
+    // No chip for Alternative: the header then shows only the suggestion.
+    verdict && verdict !== "alternative" ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) :
       pending?.feedback ? h("span", { class: "verdict v-retry", text: "No feedback" }) : null;
   const note = pending?.feedback ? h("p", { class: "muted" }, retrying ? `Generating this feedback again · ${retrying}…` :
     ["This feedback could not be generated. ", tryAgain(index)]) : null;
