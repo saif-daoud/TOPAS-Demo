@@ -230,7 +230,8 @@ function sampledRows(decision) {
     .sort((a, b) => b.probability - a.probability);
 }
 
-const suggestedSubgoal = (decision) => sampledRows(decision)[0]?.name || decision?.subgoal;
+// The server sets it (TOPAS's feedback and "Try saying" follow it); older replies: the most likely sampled subgoal.
+const suggestedSubgoal = (decision) => decision?.suggested_subgoal || sampledRows(decision)[0]?.name || decision?.subgoal;
 
 // Best when the therapist chose the suggested subgoal, good for another sampled subgoal, otherwise alternative.
 // Older servers without sampled subgoals: the server's comparison with the TOPAS subgoal.
