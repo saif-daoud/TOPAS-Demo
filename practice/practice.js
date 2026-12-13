@@ -12,17 +12,16 @@ const TOP = 3;
 // How the therapist's subgoal compares with TOPAS: its subgoal, another of the top subgoals by value, or another subgoal.
 const VERDICTS = { best: "Best option", good: "Good option", alternative: "Alternative" };
 const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" : VERDICTS[feedback?.verdict] ? feedback.verdict : null);
-// After this many idle seconds (the server reports its own value) the session gives its model back; the next message resumes it.
-const IDLE_DEFAULT = 180;
+// Reading or typing is reported at most this often, so the session keeps its model on the server.
 const PING_EVERY = 30000;
 
 // One conversation per patient, kept while signed in. The open patient's conversation is spread on `state`.
-const freshChat = () => ({ session: null, sessionModes: [], turns: [], ended: false, endedReason: "", open: new Set(), paused: false, lastSeen: 0, lastPing: 0, draft: "" });
+const freshChat = () => ({ session: null, sessionModes: [], turns: [], ended: false, endedReason: "", open: new Set(), lastPing: 0, draft: "" });
 const CHAT_KEYS = Object.keys(freshChat());
 
 const state = {
   code: "", view: "patients", shown: "", patients: [JORDAN], patient: null, chats: {},
-  example: false, exampleModes: [], choice: [], busy: false, pending: null, idle: IDLE_DEFAULT, canPing: true,
+  example: false, exampleModes: [], choice: [], busy: false, pending: null, canPing: true,
   ...freshChat(),
 };
 let timer = null;
@@ -257,15 +256,15 @@ function memorySection(decision) {
     h("p", { class: "muted", text: "Nothing retrieved" }));
 }
 
-// Only what this turn adds to or changes in the session memory. TOPAS updates it when a subgoal ends.
+// Only what this turn adds to or changes in the session memory.
 function storedSection(decision) {
   if (!Array.isArray(decision.memory_stored)) return null;
   const rows = decision.memory_stored;
-  return section("Memory stored this turn", rows.length ? limited(rows, 4, (row) => h("li", {},
+  return section("Memory stored", rows.length ? limited(rows, 4, (row) => h("li", {},
     h("span", { class: `tag ${row.change === "updated" ? "updated" : "new"}`, text: row.change === "updated" ? "updated" : "new" }),
     h("span", { class: "stored-text", text: row.text }),
     row.kind && row.kind !== "Link" ? h("span", { class: "stored-kind", text: row.kind }) : null), "stored") :
-    h("p", { class: "muted", text: "Nothing new. Memory is updated when a subgoal ends." }));
+    h("p", { class: "muted", text: "Nothing new" }));
 }
 
 function cardBody(review) {
@@ -297,13 +296,14 @@ function feedbackCard(index, mode, review) {
   const id = `fb-${index}-${mode}`;
   const card = h("article", { class: `fb opt-${mode}${open ? " open" : ""}${review ? "" : " missing"}` });
   const verdict = verdictOf(review?.feedback);
-  // TOPAS cards name the subgoal the verdict refers to; the others name their suggested move.
-  const summary = review ? review.decision?.subgoal || review.feedback?.action || "Feedback" : "Not available for this turn";
+  // What the method suggests: the TOPAS subgoal, or the other methods' move. Not the label of the therapist's message.
+  const suggested = review ? review.decision?.subgoal || review.feedback?.action : null;
+  const summary = suggested ? [h("span", { class: "fb-label", text: "Suggested: " }), suggested] : review ? "Feedback" : "Not available for this turn";
   card.append(
     h("button", { type: "button", class: "toggle fb-head", "aria-expanded": String(open), "aria-controls": id, disabled: !review, onclick: () => toggle(key, card) },
       h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
       verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
-      h("span", { class: "fb-summary", text: summary }), chevron()),
+      h("span", { class: "fb-summary" }, summary), chevron()),
     h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review) : null));
   return card;
 }
@@ -360,7 +360,7 @@ function renderTranscript() {
   const rows = state.turns.map(turnRow);
   if (state.pending) rows.push(pendingRow());
   if (!rows.length && !state.example) {
-    rows.push(h("div", { class: "empty" }, h("p", { text: `Select one or more options, then send your first message to ${caseInfo().reply}.` })));
+    rows.push(h("div", { class: "empty" }, h("p", { text: `Select one or more methods, then send your first message to ${caseInfo().reply}.` })));
   }
   $("transcript").replaceChildren(...rows);
 }
@@ -410,11 +410,10 @@ function render() {
     $("banner-action").textContent = banner.action;
   }
   $("composer").hidden = Boolean(banner);
-  $("options-note").textContent = state.example ? "Options used in this example." :
+  $("options-note").textContent = state.example ? "Methods used in this example." :
     state.session ? "Locked for this session. Start a new session to change." : "Choose one or more to compare.";
   controls();
   autoGrow();
-  watchIdle();
 }
 
 function screens() {
@@ -466,18 +465,13 @@ function scrollToTurn(index) {
 
 /* ---------- Inactivity ---------- */
 
-const minutes = (seconds) => (seconds % 60 ? `${seconds} seconds` : plural(seconds / 60, "minute"));
-const touch = () => { state.lastSeen = Date.now(); };
-
 // Reading or typing counts as activity: tell the server at most every 30 seconds so the session keeps its model.
 async function stillHere() {
   if (view() !== "chat" || !state.session || state.ended || state.busy || state.example || !state.canPing || Date.now() - state.lastPing < PING_EVERY) return;
   state.lastPing = Date.now();
   const session = state.session;
   try {
-    const result = await api(`sessions/${session}/active`, "POST");
-    state.idle = result.idle_seconds || state.idle;
-    if (state.session === session) touch();
+    await api(`sessions/${session}/active`, "POST");
   } catch (error) {
     if (error.status === 410 && state.session === session) expire(error.message);
     else if (error.status === 404 || error.status === 405) state.canPing = false; // older server: only messages count
@@ -490,15 +484,6 @@ function expire(message) {
   if (!state.turns.length) Object.assign(state, { session: null, sessionModes: [] });
   else Object.assign(state, { ended: true, endedReason: message });
   render();
-}
-
-// Without activity the server gives the model to others. The session is kept: the next message continues it.
-function watchIdle() {
-  const live = view() === "chat" && state.session && !state.ended && !state.busy && !state.example && state.turns.length;
-  if (live && !state.paused && state.lastSeen && Date.now() - state.lastSeen >= state.idle * 1000) state.paused = true;
-  const text = live && state.paused ?
-    `Paused after ${minutes(state.idle)} without activity, so others can use the model. Your next message picks up where you left off.` : "";
-  if ($("idle-note").textContent !== text) $("idle-note").textContent = text;
 }
 
 /* ---------- Example, sessions and sign-in ---------- */
@@ -648,7 +633,7 @@ for (const input of optionInputs()) {
   input.addEventListener("change", () => {
     if (!selectedModes().length) {
       input.checked = true;
-      $("options-note").textContent = "Keep at least one option selected.";
+      $("options-note").textContent = "Keep at least one method selected.";
       return;
     }
     state.choice = selectedModes();
@@ -689,7 +674,7 @@ $("composer").addEventListener("submit", async (event) => {
       const patient = currentPatient().id;
       // `mode` keeps older servers working; they return feedback for the first option only.
       const created = await api("sessions", "POST", patient ? { mode: modes[0], modes, patient } : { mode: modes[0], modes });
-      Object.assign(state, { session: created.session_id, sessionModes: modes, idle: created.idle_seconds || IDLE_DEFAULT });
+      Object.assign(state, { session: created.session_id, sessionModes: modes });
     }
     return api(`sessions/${state.session}/turns`, "POST", { message, turn: state.turns.length + 1 });
   };
@@ -705,7 +690,6 @@ $("composer").addEventListener("submit", async (event) => {
     }
     state.turns.push({ ...turn, therapist: message, reviews: reviewsOf(turn, state.sessionModes[0]) });
     state.ended = turn.ended;
-    state.paused = false;
     added = state.turns.length - 1;
     announce(`${caseInfo().reply} replied. Feedback is ready.`);
   } catch (error) {
@@ -717,7 +701,6 @@ $("composer").addEventListener("submit", async (event) => {
     setStatus(error.message, !state.ended && error.status !== 401);
   } finally {
     clearInterval(timer);
-    touch();
     state.pending = null;
     state.busy = false;
     stash();
@@ -729,7 +712,6 @@ $("composer").addEventListener("submit", async (event) => {
 
 for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) $("workspace").addEventListener(type, stillHere, { passive: true });
 $("transcript").addEventListener("scroll", stillHere, { passive: true });
-setInterval(watchIdle, 1000);
 
 state.choice = selectedModes();
 screens();

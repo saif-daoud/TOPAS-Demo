@@ -201,6 +201,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fb-summary { flex: 1; min-width: 0; font-size: .88rem; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fb.open .fb-summary { white-space: normal; }
 .fb.missing .fb-summary { color: var(--muted); font-weight: 400; }
+.fb-label { color: var(--muted); font-weight: 500; }
 .chev { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); transition: transform .2s; }
 .open > .toggle .chev { transform: rotate(180deg); }
 .fb-body { display: grid; gap: .85rem; padding: .85rem .9rem 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
@@ -269,10 +270,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .send { width: 40px; height: 40px; padding: 0; border-radius: 11px; }
 .send svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .status-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.status-row .status, .status-row .btn, .idle-note { margin-top: .45rem; }
+.status-row .status, .status-row .btn { margin-top: .45rem; }
 .status-row .status { padding: .4rem .7rem; border-radius: 10px; background: #fdf3e7; border: 1px solid #f0d3ad; }
-.idle-note { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.idle-note:empty { display: none; }
 .banner {
   display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap;
   padding: .75rem clamp(1rem, 2.5vw, 1.75rem); border-top: 1px solid var(--line); background: var(--accent-wash); font-size: .9rem;

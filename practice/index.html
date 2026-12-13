@@ -37,8 +37,7 @@
 
     <section id="patients-screen" class="patients" hidden aria-labelledby="patients-title">
       <div class="patients-head">
-        <h1 id="patients-title">Choose a patient</h1>
-        <p>Each patient keeps their own conversation while you are signed in. You can switch patients and continue where you left off.</p>
+        <h1 id="patients-title">Choose a patient profile</h1>
       </div>
       <div id="patient-grid" class="patient-grid"></div>
     </section>
@@ -54,7 +53,7 @@
           </div>
         </div>
         <fieldset id="options" class="options">
-          <legend>Select an option for feedback</legend>
+          <legend>Select a method for feedback</legend>
           <div class="option-list">
             <label class="option opt-gpt"><input type="checkbox" name="option" value="gpt"><span>GPT-4.1</span></label>
             <label class="option opt-topas-gpt"><input type="checkbox" name="option" value="topas-gpt"><span>GPT-4.1 + TOPAS</span></label>
@@ -83,7 +82,6 @@
           <div class="status-row">
             <p id="chat-status" class="status" role="status"></p>
             <button id="retry" class="btn small" type="button" hidden>Try again</button>
-            <p id="idle-note" class="idle-note"></p>
           </div>
         </form>
       </section>
