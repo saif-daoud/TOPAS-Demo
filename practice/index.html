@@ -13,6 +13,7 @@
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>TOPAS</a>
     <nav id="nav" class="nav" aria-label="Session" hidden>
+      <button id="patients-nav" class="btn ghost" type="button">Patients</button>
       <button id="example" class="btn ghost" type="button">Example</button>
       <button id="new-session" class="btn ghost" type="button">New session</button>
       <button id="access" class="btn" type="button">Sign out</button>
@@ -34,15 +35,22 @@
       </div>
     </section>
 
+    <section id="patients-screen" class="patients" hidden aria-labelledby="patients-title">
+      <div class="patients-head">
+        <h1 id="patients-title">Choose a patient</h1>
+        <p>Each patient keeps their own conversation while you are signed in. You can switch patients and continue where you left off.</p>
+      </div>
+      <div id="patient-grid" class="patient-grid"></div>
+    </section>
+
     <section id="workspace" class="workspace" hidden>
       <div class="session-bar">
         <div class="case">
           <span id="patient-avatar" class="avatar" aria-hidden="true">J</span>
           <div class="case-text">
-            <label id="patient-label" class="case-label" for="patient" hidden>Choose a patient</label>
-            <select id="patient" class="patient-select" hidden></select>
             <strong id="patient-name">Jordan, 31</strong>
             <span id="patient-about">Anxiety in work meetings · Simulated patient</span>
+            <button id="change-patient" class="link small" type="button" hidden>Change patient</button>
           </div>
         </div>
         <fieldset id="options" class="options">

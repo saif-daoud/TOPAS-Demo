@@ -9,16 +9,21 @@ const JORDAN = { id: null, name: "Jordan, 31", initial: "J", about: "Anxiety in 
 const EXAMPLE = { file: "example-gpt41.json", therapist: "Therapist" };
 // TOPAS shows the top primitive actions of its subgoal, by value.
 const TOP = 3;
-// How the therapist's subgoal and action compare with TOPAS (the server labels the message with the TOPAS action space).
-const VERDICTS = { best: "Best option", good: "Good option", other: "Try another" };
+// How the therapist's subgoal compares with TOPAS: its subgoal, another of the top subgoals by value, or another subgoal.
+const VERDICTS = { best: "Best option", good: "Good option", alternative: "Alternative" };
+const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" : VERDICTS[feedback?.verdict] ? feedback.verdict : null);
 // After this many idle seconds (the server reports its own value) the session gives its model back; the next message resumes it.
 const IDLE_DEFAULT = 180;
 const PING_EVERY = 30000;
 
+// One conversation per patient, kept while signed in. The open patient's conversation is spread on `state`.
+const freshChat = () => ({ session: null, sessionModes: [], turns: [], ended: false, endedReason: "", open: new Set(), paused: false, lastSeen: 0, lastPing: 0, draft: "" });
+const CHAT_KEYS = Object.keys(freshChat());
+
 const state = {
-  code: "", session: null, sessionModes: [], turns: [], example: false, exampleModes: [], choice: [],
-  patients: [JORDAN], patient: null, busy: false, ended: false, endedReason: "", pending: null, open: new Set(),
-  idle: IDLE_DEFAULT, lastSeen: 0, lastPing: 0, canPing: true, paused: false,
+  code: "", view: "patients", shown: "", patients: [JORDAN], patient: null, chats: {},
+  example: false, exampleModes: [], choice: [], busy: false, pending: null, idle: IDLE_DEFAULT, canPing: true,
+  ...freshChat(),
 };
 let timer = null;
 
@@ -52,20 +57,72 @@ const asList = (value) => (Array.isArray(value) ? value : value == null ? [] : [
 const known = (value) => asList(value).filter((item) => item != null && item !== "" && String(item).toLowerCase() !== "unknown");
 const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 const firstName = (name) => name.split(/[\s,]/)[0];
-const currentPatient = () => (state.example ? JORDAN : state.patients.find((item) => item.id === state.patient) || state.patients[0]);
-function caseInfo() {
-  const patient = currentPatient();
-  return { patient: patient.name, initial: patient.initial, about: `${patient.about} · Simulated patient`,
-    reply: patient.reply || firstName(patient.name), therapist: state.example ? EXAMPLE.therapist : "You" };
-}
 const optionInputs = () => [...document.querySelectorAll('input[name="option"]')];
 const byOrder = (modes) => [...modes].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 const selectedModes = () => byOrder(optionInputs().filter((input) => input.checked).map((input) => input.value));
 const setSelected = (modes) => { for (const input of optionInputs()) input.checked = modes.includes(input.value); };
+const choosing = () => state.patients.length > 1;
+const chatKey = (id) => id ?? "jordan";
+const patientById = (id) => state.patients.find((item) => item.id === id) || state.patients[0];
+const currentPatient = () => (state.example ? JORDAN : patientById(state.patient));
+const conditionOf = (patient) => patient.condition || (patient.about || "").split(" · ")[0];
+const view = () => (state.example ? "chat" : !state.code ? "login" : choosing() && state.patient === null ? "patients" : choosing() ? state.view : "chat");
+
+function caseInfo() {
+  const patient = currentPatient();
+  const about = patient.occupation ? [conditionOf(patient), patient.occupation].filter(Boolean).join(" · ") : patient.about;
+  return { patient: patient.name, initial: patient.initial, about: `${about} · Simulated patient`,
+    reply: patient.reply || firstName(patient.name), therapist: state.example ? EXAMPLE.therapist : "You" };
+}
 
 // Older servers return one `feedback` and `decision`; newer ones return `reviews`, one per option.
 function reviewsOf(turn, mode) {
   return Array.isArray(turn.reviews) ? turn.reviews : [{ mode, feedback: turn.feedback ?? null, decision: turn.decision ?? null }];
+}
+
+/* ---------- Conversations per patient ---------- */
+
+function stash() {
+  if (state.example || !state.code) return;
+  const chat = Object.fromEntries(CHAT_KEYS.map((key) => [key, state[key]]));
+  chat.draft = $("message").value;
+  state.chats[chatKey(state.patient)] = chat;
+}
+
+function restore(id) {
+  state.patient = id;
+  Object.assign(state, freshChat(), state.chats[chatKey(id)] || {});
+  $("message").value = state.draft || "";
+  setSelected(state.session ? state.sessionModes : state.choice);
+  setStatus("");
+}
+
+function chatOf(id) {
+  return id === state.patient && !state.example ? state : state.chats[chatKey(id)];
+}
+
+// Leaving a patient keeps the conversation; the server gives its model to others until the next message.
+function leaveChat() {
+  stash();
+  if (state.session && !state.ended) api(`sessions/${state.session}/pause`, "POST").catch(() => {});
+}
+
+function openPatient(id) {
+  if (state.busy) return;
+  if (id !== state.patient) {
+    leaveChat();
+    restore(id);
+  }
+  state.view = "chat";
+  screens();
+  $("message").focus();
+}
+
+function showPatients() {
+  if (state.busy || state.example) return;
+  leaveChat();
+  state.view = "patients";
+  screens();
 }
 
 /* ---------- API ---------- */
@@ -95,25 +152,25 @@ async function api(path, method = "GET", body, code = state.code) {
 
 /* ---------- Feedback content ---------- */
 
-// The TOP actions by value (by probability when values are missing), and the TOPAS action if it is not among them.
+// The TOP actions by value, or by probability when values are missing.
 function topActions(rows = []) {
   const hasQ = rows.some((row) => Number.isFinite(row.q));
   const score = (row) => (hasQ ? row.q : row.probability);
   const scored = rows.filter((row) => Number.isFinite(score(row))).sort((a, b) => score(b) - score(a));
   if (!scored.length) return { hasQ, items: [] };
-  const items = scored.slice(0, TOP);
-  const chosen = scored.find((row) => row.selected);
-  if (chosen && !items.includes(chosen)) items.push(chosen);
   // Bars place each value between the lowest and the highest action of the subgoal.
   const high = score(scored[0]);
   const span = high - score(scored[scored.length - 1]);
-  return { hasQ, items: items.map((row) => ({ row, strength: span > 1e-9 ? 1 - (high - score(row)) / span : 1, score: score(row) })) };
+  return { hasQ, items: scored.slice(0, TOP).map((row) => ({ row, strength: span > 1e-9 ? 1 - (high - score(row)) / span : 1, score: score(row) })) };
 }
 
 const formatValue = (value) => `${value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}`;
 
-function section(title, content, aside) {
-  return h("section", { class: "fb-section" }, h("h4", {}, h("span", { text: title }), aside ? h("span", { class: "aside", text: aside }) : null), content);
+// Every part of the feedback is a titled field; `tone` colors it by verdict.
+function section(title, content, { aside, tone, css } = {}) {
+  return h("section", { class: "fb-section" },
+    h("h4", {}, h("span", { text: title }), aside ? h("span", { class: "aside", text: aside }) : null),
+    h("div", { class: ["field", tone ? `v-${tone}` : "", css || ""].join(" ").trim() }, content));
 }
 
 function limited(items, limit, render, css) {
@@ -147,49 +204,42 @@ function stateRow(row) {
     h("span", { class: "state-value" }, before ? [h("span", { class: "was", text: before }), h("span", { class: "arrow", text: " → " })] : null, h("strong", { text: now })));
 }
 
-function actionsSection(decision, feedback) {
-  const ranking = topActions(decision.actions);
-  if (!ranking.items.length) return decision.action ? section("Suggested action", h("p", { class: "strong", text: decision.action })) : null;
-  // The therapist's action is placed among them only when it serves the same subgoal.
-  const sameSubgoal = feedback?.your_option === decision.subgoal;
-  const yours = sameSubgoal ? feedback?.your_action : null;
-  const verdict = feedback?.verdict;
-  const listed = ranking.items.some(({ row }) => row.name === yours);
-  const note = !feedback?.your_option ? null : !sameSubgoal ?
-    (feedback.your_action ? h("p", { class: "muted small", text: `Your action, ${feedback.your_action}, serves another subgoal.` }) : null) :
-    !listed ? h("p", { class: "yours-note v-other", text: yours ? `Your action, ${yours}, is not in the top ${TOP}.` : "Your message did not match an action of this subgoal." }) : null;
-  return section(`Top ${TOP} actions for this subgoal`, [
-    h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) => {
-      const mine = row.name === yours;
-      return h("li", { class: [row.selected ? "selected" : "", mine ? `yours v-${verdict}` : ""].join(" ").trim() || null },
-        h("div", { class: "action-line" },
-          h("span", { class: "action-name" }, row.name, row.selected ? h("span", { class: "tag", text: "TOPAS" }) : null,
-            mine ? h("span", { class: "tag yours", text: "yours" }) : null),
-          ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
-        ranking.hasQ ? h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(8 + strength * 92)}%` })) : null);
-    })),
-    note,
-  ], ranking.hasQ ? "Value" : null);
+function feedbackSection(feedback) {
+  return feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null;
 }
 
-// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise the TOPAS subgoal is the alternative, in red.
+// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise the TOPAS subgoal is the alternative.
 function subgoalSection(decision, feedback) {
   if (!decision.subgoal) return null;
   const yours = feedback?.your_option;
-  if (!yours) return section("Subgoal", h("p", { class: "strong", text: decision.subgoal }));
-  if (yours === decision.subgoal) {
-    return section("Subgoal", h("div", { class: "pick v-best" }, h("span", { class: "pick-label", text: "✓ You chose the best subgoal" }), h("p", { class: "strong", text: decision.subgoal })));
+  const verdict = verdictOf(feedback);
+  if (!yours || !verdict) return section("Subgoal", h("p", { class: "strong", text: decision.subgoal }));
+  if (verdict === "best") {
+    return section("Subgoal", [h("span", { class: "field-label", text: "✓ You chose the best subgoal" }), h("p", { class: "strong", text: decision.subgoal })], { tone: "best" });
   }
-  return section("Subgoal", h("div", { class: "pick v-other" },
-    h("p", {}, h("span", { class: "pick-label", text: "Yours" }), h("span", { class: "was-goal", text: yours })),
-    h("p", {}, h("span", { class: "pick-label", text: "Alternative" }), h("strong", { text: decision.subgoal }))));
+  return section("Subgoal", h("dl", { class: "compare" },
+    h("dt", { text: "Yours" }), h("dd", { class: "was-goal", text: yours }),
+    h("dt", { text: "Alternative" }), h("dd", {}, h("strong", { text: decision.subgoal }))), { tone: verdict });
+}
+
+// Only the top actions of the TOPAS subgoal, by value. The therapist's action is tagged when it is one of them.
+function actionsSection(decision, feedback) {
+  const ranking = topActions(decision.actions);
+  if (!ranking.items.length) return null;
+  const yours = feedback?.your_option === decision.subgoal ? feedback?.your_action : null;
+  return section(`Top ${TOP} actions for this subgoal`, h("ul", { class: "actions" }, ranking.items.map(({ row, strength, score }) =>
+    h("li", {},
+      h("div", { class: "action-line" },
+        h("span", { class: "action-name" }, row.name, row.name === yours ? h("span", { class: "tag yours", text: "yours" }) : null),
+        ranking.hasQ ? h("span", { class: "action-value", text: formatValue(score) }) : null),
+      ranking.hasQ ? h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(8 + strength * 92)}%` })) : null))),
+  { aside: ranking.hasQ ? "Value" : null });
 }
 
 function alternativeSection(feedback) {
   if (!feedback?.alternative) return null;
-  const verdict = feedback.verdict;
-  return section(verdict === "best" ? "Another way to say it" : "Try saying",
-    h("blockquote", { class: VERDICTS[verdict] ? `v-${verdict}` : null, text: feedback.alternative }));
+  const verdict = verdictOf(feedback);
+  return section(verdict === "best" ? "Another way to say it" : "Try saying", h("p", { class: "say", text: feedback.alternative }), { tone: verdict, css: "quote" });
 }
 
 function conversationState(states = []) {
@@ -220,13 +270,12 @@ function storedSection(decision) {
 
 function cardBody(review) {
   const { feedback, decision } = review;
-  const text = feedback?.feedback ? section("Feedback", h("p", { text: feedback.feedback })) : null;
-  if (!decision) return [text, alternativeSection(feedback)];
+  if (!decision) return [feedbackSection(feedback), alternativeSection(feedback)];
   return [
-    text,
+    feedbackSection(feedback),
     subgoalSection(decision, feedback),
-    alternativeSection(feedback),
     actionsSection(decision, feedback),
+    alternativeSection(feedback),
     storedSection(decision),
     memorySection(decision),
     conversationState(decision.states),
@@ -247,13 +296,13 @@ function feedbackCard(index, mode, review) {
   const open = Boolean(review) && state.open.has(key);
   const id = `fb-${index}-${mode}`;
   const card = h("article", { class: `fb opt-${mode}${open ? " open" : ""}${review ? "" : " missing"}` });
-  const verdict = review?.feedback?.verdict;
-  const yours = verdict === "best" || verdict === "good" ? review.feedback.your_action : null;
-  const summary = review ? yours || review.decision?.action || review.feedback?.action || "Feedback" : "Not available for this turn";
+  const verdict = verdictOf(review?.feedback);
+  // TOPAS cards name the subgoal the verdict refers to; the others name their suggested move.
+  const summary = review ? review.decision?.subgoal || review.feedback?.action || "Feedback" : "Not available for this turn";
   card.append(
     h("button", { type: "button", class: "toggle fb-head", "aria-expanded": String(open), "aria-controls": id, disabled: !review, onclick: () => toggle(key, card) },
       h("span", { class: "fb-option", text: OPTIONS[mode] || mode }),
-      VERDICTS[verdict] ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
+      verdict ? h("span", { class: `verdict v-${verdict}`, text: VERDICTS[verdict] }) : null,
       h("span", { class: "fb-summary", text: summary }), chevron()),
     h("div", { id, class: "panel fb-body", hidden: !open }, review ? cardBody(review) : null));
   return card;
@@ -311,24 +360,46 @@ function renderTranscript() {
   const rows = state.turns.map(turnRow);
   if (state.pending) rows.push(pendingRow());
   if (!rows.length && !state.example) {
-    const choose = state.patients.length > 1 ? "Choose a patient and one or more options" : "Select one or more options";
-    rows.push(h("div", { class: "empty" }, h("p", { text: `${choose}, then send your first message to ${caseInfo().reply}.` })));
+    rows.push(h("div", { class: "empty" }, h("p", { text: `Select one or more options, then send your first message to ${caseInfo().reply}.` })));
   }
   $("transcript").replaceChildren(...rows);
+}
+
+/* ---------- Patients ---------- */
+
+function chatStatus(id) {
+  const chat = chatOf(id);
+  if (!chat?.turns.length) return { text: "Not started", action: "Start" };
+  if (chat.ended) return { text: `Ended after ${plural(chat.turns.length, "turn")}`, action: "View" };
+  return { text: `In progress · ${plural(chat.turns.length, "turn")}`, action: "Continue", active: true };
+}
+
+function renderPatients() {
+  $("patient-grid").replaceChildren(...state.patients.map((patient) => {
+    const status = chatStatus(patient.id);
+    const condition = conditionOf(patient);
+    return h("article", { class: `patient-card${status.active ? " active" : ""}`, onclick: (event) => { if (!event.target.closest("button")) openPatient(patient.id); } },
+      h("div", { class: "pc-head" },
+        h("span", { class: "avatar", "aria-hidden": "true", text: patient.initial }),
+        h("div", {}, h("h2", { text: patient.name }),
+          h("p", { class: "pc-meta", text: [patient.person, patient.occupation].filter(Boolean).join(" · ") || patient.about }))),
+      condition ? h("span", { class: `condition c-${condition.toLowerCase().replace(/\W+/g, "-")}`, text: condition }) : null,
+      patient.summary ? h("p", { class: "pc-summary", text: patient.summary }) : null,
+      h("div", { class: "pc-foot" },
+        h("span", { class: `pc-status${status.active ? " active" : ""}`, text: status.text }),
+        h("button", { type: "button", class: `btn small${status.action === "View" ? "" : " primary"}`,
+          "aria-label": `${status.action}: ${patient.name}`, text: status.action, onclick: () => openPatient(patient.id) })));
+  }));
 }
 
 /* ---------- Screens and controls ---------- */
 
 function render() {
   const info = caseInfo();
-  const choosing = !state.example && state.patients.length > 1;
   $("patient-avatar").textContent = info.initial;
   $("patient-name").textContent = info.patient;
-  $("patient-name").hidden = choosing;
-  $("patient-label").hidden = !choosing;
-  $("patient").hidden = !choosing;
-  if (choosing) $("patient").value = currentPatient().id;
-  $("patient-about").textContent = choosing ? info.about.split(" · ").slice(1).join(" · ") : info.about;
+  $("patient-about").textContent = info.about;
+  $("change-patient").hidden = state.example || !state.code || !choosing();
   $("message").placeholder = `Message ${info.reply}…`;
   renderTranscript();
   const banner = state.example ? { text: "This is a recorded example.", action: state.code ? "Back to practice" : "Sign in to practice" } :
@@ -340,29 +411,33 @@ function render() {
   }
   $("composer").hidden = Boolean(banner);
   $("options-note").textContent = state.example ? "Options used in this example." :
-    state.session ? (state.patients.length > 1 ? "Patient and options are locked for this session. Start a new session to change." :
-      "Locked for this session. Start a new session to change.") : "Choose one or more to compare.";
+    state.session ? "Locked for this session. Start a new session to change." : "Choose one or more to compare.";
   controls();
   autoGrow();
   watchIdle();
 }
 
 function screens() {
-  const inSession = Boolean(state.code || state.example);
-  if (inSession === $("workspace").hidden) window.scrollTo(0, 0);
-  $("login").hidden = inSession;
-  $("workspace").hidden = !inSession;
-  $("nav").hidden = !inSession;
+  const current = view();
+  if (current !== state.shown) window.scrollTo(0, 0);
+  state.shown = current;
+  $("login").hidden = current !== "login";
+  $("patients-screen").hidden = current !== "patients";
+  $("workspace").hidden = current !== "chat";
+  $("nav").hidden = current === "login";
   $("example").textContent = state.example ? "Exit example" : "Example";
-  $("new-session").hidden = state.example || !state.code;
+  $("patients-nav").hidden = state.example || !state.code || !choosing() || current === "patients";
+  $("new-session").hidden = state.example || !state.code || current !== "chat";
   $("access").textContent = state.code ? "Sign out" : "Sign in";
-  render();
+  if (current === "patients") renderPatients();
+  else render();
+  controls();
 }
 
 function controls() {
-  for (const id of ["example", "example-cta", "access", "new-session", "banner-action"]) $(id).disabled = state.busy;
+  for (const id of ["example", "example-cta", "access", "new-session", "banner-action", "patients-nav", "change-patient"]) $(id).disabled = state.busy;
+  for (const button of document.querySelectorAll(".pc-foot button")) button.disabled = state.busy;
   for (const input of optionInputs()) input.disabled = state.busy || state.example || Boolean(state.session);
-  $("patient").disabled = state.busy || state.example || Boolean(state.session);
   $("message").readOnly = state.busy || state.ended;
   $("send").disabled = state.busy || state.ended;
 }
@@ -389,18 +464,6 @@ function scrollToTurn(index) {
   if (row) transcript.scrollTop += row.getBoundingClientRect().top - transcript.getBoundingClientRect().top - 8;
 }
 
-function confirmLeave() {
-  return !state.turns.length || state.example || state.ended || confirm("Leave this session? The conversation and its feedback will be cleared.");
-}
-
-async function clearSession(keepDraft = false) {
-  if (state.session) await api(`sessions/${state.session}`, "DELETE").catch(() => {});
-  Object.assign(state, { session: null, sessionModes: [], turns: [], ended: false, endedReason: "", pending: null, open: new Set(), lastPing: 0, paused: false });
-  if (!keepDraft) $("message").value = "";
-  setStatus("");
-  render();
-}
-
 /* ---------- Inactivity ---------- */
 
 const minutes = (seconds) => (seconds % 60 ? `${seconds} seconds` : plural(seconds / 60, "minute"));
@@ -408,14 +471,15 @@ const touch = () => { state.lastSeen = Date.now(); };
 
 // Reading or typing counts as activity: tell the server at most every 30 seconds so the session keeps its model.
 async function stillHere() {
-  if (!state.session || state.ended || state.busy || state.example || !state.canPing || Date.now() - state.lastPing < PING_EVERY) return;
+  if (view() !== "chat" || !state.session || state.ended || state.busy || state.example || !state.canPing || Date.now() - state.lastPing < PING_EVERY) return;
   state.lastPing = Date.now();
+  const session = state.session;
   try {
-    const result = await api(`sessions/${state.session}/active`, "POST");
+    const result = await api(`sessions/${session}/active`, "POST");
     state.idle = result.idle_seconds || state.idle;
-    touch();
+    if (state.session === session) touch();
   } catch (error) {
-    if (error.status === 410) expire(error.message);
+    if (error.status === 410 && state.session === session) expire(error.message);
     else if (error.status === 404 || error.status === 405) state.canPing = false; // older server: only messages count
   }
 }
@@ -430,12 +494,14 @@ function expire(message) {
 
 // Without activity the server gives the model to others. The session is kept: the next message continues it.
 function watchIdle() {
-  const live = state.session && !state.ended && !state.busy && !state.example && state.turns.length;
-  if (live && !state.paused && Date.now() - state.lastSeen >= state.idle * 1000) state.paused = true;
+  const live = view() === "chat" && state.session && !state.ended && !state.busy && !state.example && state.turns.length;
+  if (live && !state.paused && state.lastSeen && Date.now() - state.lastSeen >= state.idle * 1000) state.paused = true;
   const text = live && state.paused ?
     `Paused after ${minutes(state.idle)} without activity, so others can use the model. Your next message picks up where you left off.` : "";
   if ($("idle-note").textContent !== text) $("idle-note").textContent = text;
 }
+
+/* ---------- Example, sessions and sign-in ---------- */
 
 async function loadExample() {
   state.busy = true;
@@ -445,12 +511,11 @@ async function loadExample() {
     if (!result.ok) throw new Error("Example unavailable.");
     const example = await result.json();
     const modes = byOrder(example.modes || [example.mode || "gpt"]);
-    await clearSession();
-    state.choice = selectedModes();
-    state.example = true;
-    state.exampleModes = modes;
-    state.turns = example.turns.map((turn) => ({ ...turn, reviews: reviewsOf(turn, modes[0]) }));
+    stash();
+    Object.assign(state, freshChat(), { example: true, exampleModes: modes,
+      turns: example.turns.map((turn) => ({ ...turn, reviews: reviewsOf(turn, modes[0]) })) });
     setSelected(modes);
+    setStatus("");
     screens();
     $("transcript").scrollTop = 0;
   } catch (error) {
@@ -462,32 +527,57 @@ async function loadExample() {
   }
 }
 
-// Leaving the example brings back the options the visitor had selected.
-async function leaveExample() {
-  await clearSession();
-  if (state.example) setSelected(state.choice);
+// Leaving the example brings back the open patient's conversation and the options the visitor had selected.
+function leaveExample() {
   state.example = false;
+  if (state.code) restore(state.patient);
+  else {
+    Object.assign(state, freshChat());
+    setSelected(state.choice);
+  }
+  screens();
 }
 
 async function toggleExample() {
   if (state.busy) return;
   if (state.example) {
-    await leaveExample();
-    screens();
+    leaveExample();
     return;
   }
-  if (!confirmLeave()) return;
   await loadExample();
 }
 
+// Start the open patient's conversation again.
 async function newSession() {
-  if (state.busy || !confirmLeave()) return;
+  if (state.busy) return;
+  if (state.turns.length && !state.ended && !confirm(`Start over with ${caseInfo().reply}? This conversation and its feedback will be cleared.`)) return;
   state.busy = true;
   controls();
-  await clearSession(true);
-  state.busy = false;
-  controls();
+  if (state.session) await api(`sessions/${state.session}`, "DELETE").catch(() => {});
+  const draft = $("message").value;
+  Object.assign(state, freshChat(), { busy: false });
+  $("message").value = draft;
+  setSelected(state.choice);
+  stash();
+  setStatus("");
+  render();
   $("message").focus();
+}
+
+async function signOut() {
+  if (state.busy) return;
+  stash();
+  const started = Object.values(state.chats).some((chat) => chat.turns.length && !chat.ended);
+  if (started && !confirm("Sign out? Your conversations with the patients will be cleared.")) return;
+  state.busy = true;
+  controls();
+  await Promise.all(Object.values(state.chats).filter((chat) => chat.session).map((chat) => api(`sessions/${chat.session}`, "DELETE").catch(() => {})));
+  Object.assign(state, freshChat(), { code: "", chats: {}, patient: null, view: "patients", example: false, busy: false });
+  $("message").value = "";
+  setSelected(state.choice);
+  setStatus("");
+  screens();
+  $("access-code").focus();
 }
 
 // Servers without a patient choice keep the fictional patient.
@@ -499,9 +589,8 @@ async function loadPatients() {
     patients = [];
   }
   state.patients = patients.length ? patients : [JORDAN];
-  if (!state.patients.some((item) => item.id === state.patient)) state.patient = state.patients[0].id;
-  $("patient").replaceChildren(...state.patients.map((item) =>
-    h("option", { value: item.id ?? "", text: `${item.name} · ${item.about.split(" · ")[0]}` })));
+  state.patient = patients.length > 1 ? null : state.patients[0].id;
+  state.view = patients.length > 1 ? "patients" : "chat";
 }
 
 /* ---------- Events ---------- */
@@ -522,8 +611,9 @@ $("login-form").addEventListener("submit", async (event) => {
     state.code = code;
     $("access-code").value = "";
     await loadPatients();
-    screens();
-    $("message").focus();
+    if (state.example) leaveExample();
+    else screens();
+    if (view() === "chat") $("message").focus();
   } catch (error) {
     $("login-status").textContent = error.message;
   } finally {
@@ -533,31 +623,25 @@ $("login-form").addEventListener("submit", async (event) => {
   }
 });
 
-$("access").addEventListener("click", async () => {
-  if (state.busy || !confirmLeave()) return;
-  state.busy = true;
-  controls();
-  await leaveExample();
-  state.code = "";
-  state.busy = false;
-  screens();
-  $("access-code").focus();
+$("access").addEventListener("click", () => {
+  if (state.code) signOut();
+  else {
+    if (state.example) leaveExample();
+    $("access-code").focus();
+  }
 });
 
 $("example").addEventListener("click", toggleExample);
 $("example-cta").addEventListener("click", toggleExample);
 $("new-session").addEventListener("click", newSession);
+$("patients-nav").addEventListener("click", showPatients);
+$("change-patient").addEventListener("click", showPatients);
 
-$("banner-action").addEventListener("click", async () => {
+$("banner-action").addEventListener("click", () => {
   if (!state.example) return newSession();
-  await leaveExample();
-  screens();
-  (state.code ? $("message") : $("access-code")).focus();
-});
-
-$("patient").addEventListener("change", (event) => {
-  state.patient = event.target.value;
-  render();
+  leaveExample();
+  if (state.code) $("message").focus();
+  else $("access-code").focus();
 });
 
 for (const input of optionInputs()) {
@@ -567,6 +651,7 @@ for (const input of optionInputs()) {
       $("options-note").textContent = "Keep at least one option selected.";
       return;
     }
+    state.choice = selectedModes();
     render();
   });
 }
@@ -635,6 +720,7 @@ $("composer").addEventListener("submit", async (event) => {
     touch();
     state.pending = null;
     state.busy = false;
+    stash();
     render();
     if (added >= 0) scrollToTurn(added);
     if (!state.ended) $("message").focus({ preventScroll: true });
@@ -645,4 +731,5 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) $("workspa
 $("transcript").addEventListener("scroll", stillHere, { passive: true });
 setInterval(watchIdle, 1000);
 
+state.choice = selectedModes();
 screens();
