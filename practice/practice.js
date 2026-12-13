@@ -267,7 +267,8 @@ function actionList(ranking, yours) {
 
 const valueBar = (strength) => h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(8 + strength * 92)}%` }));
 
-const formatShare = (p) => (p < .005 ? "<1%" : `${Math.round(p * 100)}%`);
+// Rounded down, so that the shown shares never add up to more than 100% (the epsilon absorbs float error, e.g. .29999).
+const formatShare = (p) => (p < .01 ? "<1%" : `${Math.floor(p * 100 + 1e-9)}%`);
 
 // Subgoals sampled from the policy, ranked by probability. Each opens to its top actions by value;
 // "yours" marks the therapist's subgoal and action.
