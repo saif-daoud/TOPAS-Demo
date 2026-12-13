@@ -13,7 +13,7 @@ const TOP = 3;
 const TYPE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 const OTHER_COLOR = "#8a9a97";
 const SVG = "http://www.w3.org/2000/svg";
-// How the therapist's subgoal compares with TOPAS: its subgoal, another of the top subgoals by value, or another subgoal.
+// How the therapist's subgoal compares with the suggested one: the same, another sampled subgoal, or another subgoal.
 const VERDICTS = { best: "Best option", good: "Good option", alternative: "Alternative" };
 const verdictOf = (feedback) => (feedback?.verdict === "other" ? "alternative" : VERDICTS[feedback?.verdict] ? feedback.verdict : null);
 // Reading or typing is reported at most this often, so the session keeps its model on the server.
@@ -223,11 +223,29 @@ function feedbackSection(feedback, note) {
   return note ? section("Feedback", note) : null;
 }
 
-// Subgoal level: green when the therapist chose the TOPAS subgoal, otherwise yours is shown next to the suggested one.
-function subgoalSection(decision, feedback) {
+// The subgoals sampled from the policy, most likely first. The first is the suggested subgoal.
+function sampledRows(decision) {
+  const byName = new Map((decision?.options || []).map((row) => [row.name, row]));
+  return (decision?.sampled_options || []).map((name) => byName.get(name)).filter((row) => row && Number.isFinite(row.probability))
+    .sort((a, b) => b.probability - a.probability);
+}
+
+const suggestedSubgoal = (decision) => sampledRows(decision)[0]?.name || decision?.subgoal;
+
+// Best when the therapist chose the suggested subgoal, good for another sampled subgoal, otherwise alternative.
+// Older servers without sampled subgoals: the server's comparison with the TOPAS subgoal.
+function verdictFor(review) {
+  const { feedback, decision } = review || {};
+  const yours = feedback?.your_option;
+  if (!yours || !decision?.sampled_options?.length) return verdictOf(feedback);
+  if (yours === suggestedSubgoal(decision)) return "best";
+  return decision.sampled_options.includes(yours) ? "good" : "alternative";
+}
+
+// Older servers only: the TOPAS subgoal, green when the therapist chose it, otherwise next to the therapist's.
+function subgoalSection(decision, feedback, verdict) {
   if (!decision.subgoal) return null;
   const yours = feedback?.your_option;
-  const verdict = verdictOf(feedback);
   if (!yours || !verdict) return section("Subgoal", h("p", { class: "strong", text: decision.subgoal }));
   if (verdict === "best") {
     return section("Subgoal", [h("span", { class: "field-label", text: "✓ You chose the best subgoal" }), h("p", { class: "strong", text: decision.subgoal })], { tone: "best" });
@@ -253,9 +271,7 @@ const formatShare = (p) => (p < .005 ? "<1%" : `${Math.round(p * 100)}%`);
 // Subgoals sampled from the policy, ranked by probability. Each opens to its top actions by value;
 // "yours" marks the therapist's subgoal and action.
 function subgoalsSection(decision, feedback, key) {
-  const byName = new Map((decision.options || []).map((row) => [row.name, row]));
-  const rows = decision.sampled_options.map((name) => byName.get(name)).filter((row) => row && Number.isFinite(row.probability))
-    .sort((a, b) => b.probability - a.probability);
+  const rows = sampledRows(decision);
   if (!rows.length) return null;
   const table = decision.option_actions || {};
   const list = h("ul", { class: "subgoals" }, rows.map((row, i) => {
@@ -278,7 +294,7 @@ function subgoalsSection(decision, feedback, key) {
         actionList(actions, mine ? feedback?.your_action : null)));
     return item;
   }));
-  return section("Subgoals sampled from the policy", list, { aside: "Probability" });
+  return section("Subgoal", list, { aside: "Probability" });
 }
 
 // Older servers: only the top actions of the TOPAS subgoal, by value. The therapist's action is tagged when it is one of them.
@@ -295,9 +311,8 @@ function actionsSection(decision, feedback) {
   { aside: ranking.hasQ ? "Value" : null });
 }
 
-function alternativeSection(feedback) {
+function alternativeSection(feedback, verdict) {
   if (!feedback?.alternative) return null;
-  const verdict = verdictOf(feedback);
   return section(verdict === "best" ? "Another way to say it" : "Try saying", h("p", { class: "say", text: feedback.alternative }), { tone: verdict, css: "quote" });
 }
 
@@ -495,13 +510,13 @@ function storedSection(decision) {
 
 function cardBody(review, key, note) {
   const { feedback, decision } = review;
-  if (!decision) return [feedbackSection(feedback, note), alternativeSection(feedback)];
-  // Older servers and the recorded example have no subgoal actions or memory graph: they keep the earlier fields.
+  const verdict = verdictFor(review);
+  if (!decision) return [feedbackSection(feedback, note), alternativeSection(feedback, verdict)];
+  // Older servers have no sampled subgoals or memory graph: they keep the earlier fields.
   return [
     feedbackSection(feedback, note),
-    subgoalSection(decision, feedback),
-    decision.sampled_options ? subgoalsSection(decision, feedback, key) : actionsSection(decision, feedback),
-    alternativeSection(feedback),
+    decision.sampled_options ? subgoalsSection(decision, feedback, key) : [subgoalSection(decision, feedback, verdict), actionsSection(decision, feedback)],
+    alternativeSection(feedback, verdict),
     decision.memory_graph ? memoryGraphSection(decision) : [storedSection(decision), memorySection(decision)],
     conversationState(decision.states),
   ];
@@ -545,9 +560,9 @@ function feedbackCard(index, mode, review, turn) {
   const open = Boolean(review) && state.open.has(key);
   const id = `fb-${index}-${mode}`;
   const card = h("article", { class: `fb opt-${mode}${open ? " open" : ""}${review ? "" : " missing"}` });
-  const verdict = verdictOf(review?.feedback);
-  // What the method suggests: the TOPAS subgoal, or the other methods' move. Not the label of the therapist's message.
-  const suggested = review ? review.decision?.subgoal || review.feedback?.action : null;
+  const verdict = verdictFor(review);
+  // What the method suggests: the most likely sampled subgoal, or the other methods' move. Not the label of the therapist's message.
+  const suggested = review ? (review.decision ? suggestedSubgoal(review.decision) : null) || review.feedback?.action : null;
   const summary = suggested ? [h("span", { class: "fb-label", text: "Suggested: " }), suggested] : review ? "Feedback" : "Not available for this turn";
   const what = pending?.feedback ? "This feedback" : "The comparison with your subgoal";
   const chip = retrying ? h("span", { class: "verdict v-retry", title: `${what} is being generated again (attempt ${pending.attempt} of ${RETRIES})`, text: retrying }) :
